@@ -1,0 +1,4131 @@
+{
+  "meta": {
+    "schemaVersion": "1.0.0",
+    "saison": "2026-2027",
+    "dateReferenceSportive": "2026-12-13",
+    "source": "Données publiques FFR, RugbyAmateur, GetDropScore et presse locale (décembre 2026).",
+    "noteImportOvale": "Importer un export CSV Oval-e pour compléter les dates de naissance, numéros de licence, nationalités civiles exactes et activer les catégories non chargées (U19, U16, F-18, Sport-Études, EDR, Rugby à 5, Rugby Santé).",
+    "noteTransparenceDemo": "Les enregistrements contenus dans demoData portent isDemo: true et sont purement fictifs. L'interface doit toujours afficher leur badge (DONNÉE DÉMO / SIMULATION DÉMO) et ne jamais les présenter comme l'état de santé réel d'un joueur.",
+    "modulesExclus": [
+      "musculation",
+      "calculateur_1rm",
+      "gps_capteurs",
+      "tests_laboratoire",
+      "categories_sans_joueurs"
+    ]
+  },
+  "club": {
+    "id": "spr-poitiers",
+    "nom": "Stade Poitevin Rugby",
+    "sigle": "SPR",
+    "sport": "Rugby",
+    "anneeFondation": 1900,
+    "codeFFR": "4388V",
+    "idFederalFFR": "10461",
+    "ligue": "Nouvelle-Aquitaine",
+    "comite": "CD 86 (Vienne)",
+    "adresse": "53 Avenue Jacques Cœur, 86000 Poitiers",
+    "ville": "Poitiers",
+    "codePostal": "86000",
+    "telephone": "05 49 46 46 46",
+    "email": "info@stadepoitevinrugby86.fr",
+    "siteWeb": "https://stadepoitevinrugby.ffr.fr/",
+    "embleme": {
+      "nom": "La Grand'Goule",
+      "description": "Dragon légendaire de Poitiers enroulé autour d'un ballon de rugby (blason 2021).",
+      "mascotteCostumeeConfirmee": false,
+      "blasonSvgUrl": "https://fr.wikipedia.org/wiki/Fichier:Logo_Stade_Poitevin_Rugby_2021.svg"
+    },
+    "directionArtistique": {
+      "couleursOfficielles": [
+        "Noir",
+        "Blanc"
+      ],
+      "mode": "dark-first",
+      "tokens": {
+        "canvasDark": "#0B0C0E",
+        "surface": "#15171C",
+        "surfaceElevated": "#1E2129",
+        "border": "#2A2F3A",
+        "textPrimary": "#F8F9FA",
+        "textSecondary": "#9CA3AF",
+        "primaryOnDark": "#FFFFFF",
+        "primaryOnLight": "#0B0C0E",
+        "accentSignature": "#D9232E",
+        "accentSignatureRegle": "Micro-accent strictement inférieur à 5 % de la surface UI (CTA, Matchday, alertes critiques).",
+        "accentCapitaine": "#C8A96A",
+        "statutApte": "#22C55E",
+        "statutAmenage": "#F59E0B",
+        "statutBlesse": "#EF4444",
+        "statutCartonBleu": "#2563EB"
+      }
+    },
+    "indicateurs": {
+      "licenciesAffiche": "560–600+",
+      "licenciesFFR2024_2025": 560,
+      "budgetEuros2025_2026": 600000,
+      "salleMusculationConfirmee": false,
+      "equipementGpsConfirme": false
+    },
+    "stadePrincipal": {
+      "nom": "Stade Paul-Rébeilleau",
+      "adresse": "53 Avenue Jacques Cœur, 86000 Poitiers",
+      "surface": "Gazon naturel",
+      "eclaire": true,
+      "capaciteTribunes": 3500,
+      "capaciteGlobaleHistorique": 6500,
+      "meteo": {
+        "libelle": "Stade Paul-Rébeilleau — Poitiers",
+        "requete": "Poitiers, FR",
+        "ville": "Poitiers",
+        "codePostal": "86000",
+        "pays": "FR",
+        "latitude": 46.5802,
+        "longitude": 0.3404,
+        "noteCoordonnees": "Coordonnées ville de Poitiers pour la météo locale.",
+        "typeSurface": "gazon_naturel"
+      }
+    },
+    "terrainsAnnexes": [
+      {
+        "nom": "Plaine de Jeux des Sablons (Beaulieu)",
+        "adresse": "Route de Chauvigny, Poitiers",
+        "surface": "Gazon naturel",
+        "eclaire": true,
+        "nombreTerrains": 2
+      }
+    ],
+    "clubsLocauxAExclure": [
+      "RCPO",
+      "Rugby Club Poitiers Ouest",
+      "PEC Rugby",
+      "Poitiers Étudiants Club",
+      "ASC Poitiers"
+    ]
+  },
+  "staff": [
+    {
+      "id": "stf-simon-allal",
+      "nomComplet": "Simon Allal",
+      "role": "Président",
+      "equipeIds": [],
+      "statut": "Confirmé"
+    },
+    {
+      "id": "stf-alexandre-bouchard",
+      "nomComplet": "Alexandre Bouchard",
+      "role": "Vice-président",
+      "equipeIds": [],
+      "statut": "Confirmé"
+    },
+    {
+      "id": "stf-renaud-gourdon",
+      "nomComplet": "Renaud Gourdon",
+      "role": "Manager général",
+      "equipeIds": [
+        "team-f3",
+        "team-exb"
+      ],
+      "statut": "Confirmé"
+    },
+    {
+      "id": "stf-ivan-kitutu",
+      "nomComplet": "Ivan Kitutu",
+      "role": "Entraîneur adjoint",
+      "equipeIds": [
+        "team-f3",
+        "team-exb"
+      ],
+      "statut": "Confirmé"
+    },
+    {
+      "id": "stf-alain-verneau",
+      "nomComplet": "Dr Alain Verneau",
+      "role": "Médecin du club (référent blessures & commotion)",
+      "equipeIds": [
+        "team-f3",
+        "team-exb",
+        "team-f2f",
+        "team-fregx"
+      ],
+      "statut": "Confirmé"
+    },
+    {
+      "id": "stf-antoine-pouret",
+      "nomComplet": "Antoine Pouret",
+      "role": "Responsable Fédérale 2 Féminine",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "statut": "Confirmé"
+    },
+    {
+      "id": "stf-emmanuel-meleard",
+      "nomComplet": "Emmanuel Méléard",
+      "role": "Responsable Féminines Régionales à X",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "statut": "Confirmé"
+    },
+    {
+      "id": "stf-preparateur-physique",
+      "nomComplet": null,
+      "role": "Préparateur physique",
+      "equipeIds": [
+        "team-f3",
+        "team-exb"
+      ],
+      "statut": "À renseigner"
+    }
+  ],
+  "equipes": [
+    {
+      "id": "team-f3",
+      "nom": "Fédérale 3 — Seniors Masculins 1",
+      "nomCourt": "Fédérale 3",
+      "genre": "M",
+      "format": "XV",
+      "competition": "Fédérale 3",
+      "niveau": "National (FFR)",
+      "poule": "Poule 14",
+      "formatCompo": {
+        "titulaires": 15,
+        "finisseurs": 7
+      },
+      "calendrierDisponible": true,
+      "bilan": {
+        "dateReference": "2026-12-13",
+        "rang": 4,
+        "points": 31,
+        "joues": 10,
+        "victoires": 6,
+        "nuls": 0,
+        "defaites": 4,
+        "pointsMarques": 445,
+        "pointsEncaisses": 206,
+        "difference": 239,
+        "bilanDomicile": "5V–0D",
+        "bilanExterieur": "1V–4D",
+        "note": "1re attaque de la Poule 14 (44,5 pts/match)."
+      }
+    },
+    {
+      "id": "team-exb",
+      "nom": "Excellence B — Seniors Masculins B",
+      "nomCourt": "Excellence B",
+      "genre": "M",
+      "format": "XV",
+      "competition": "Excellence B – Championnat de France",
+      "niveau": "National (FFR)",
+      "poule": "Poule 14",
+      "formatCompo": {
+        "titulaires": 15,
+        "finisseurs": 7
+      },
+      "calendrierDisponible": false,
+      "bilan": {
+        "dateReference": "2026-12-13",
+        "rang": 1,
+        "points": 53,
+        "joues": 11,
+        "victoires": 11,
+        "nuls": 0,
+        "defaites": 0,
+        "pointsMarques": 584,
+        "pointsEncaisses": 101,
+        "difference": 483,
+        "note": "Forfaits inclus (Stade Foyen forfait général en réserve)."
+      }
+    },
+    {
+      "id": "team-f2f",
+      "nom": "Les Mandragores — Fédérale 2 Féminine",
+      "nomCourt": "Mandragores F2",
+      "genre": "F",
+      "format": "XV",
+      "competition": "Fédérale 2 Féminine – Nouvelle-Aquitaine",
+      "niveau": "Territorial (NA)",
+      "poule": "Poule 1",
+      "formatCompo": {
+        "titulaires": 15,
+        "finisseurs": 7
+      },
+      "calendrierDisponible": false,
+      "bilan": {
+        "dateReference": "2026-12-13",
+        "rang": 2,
+        "points": 23,
+        "joues": 6,
+        "victoires": 5,
+        "nuls": 0,
+        "defaites": 1,
+        "pointsMarques": 136,
+        "pointsEncaisses": 61,
+        "difference": 75,
+        "note": "Objectif moyen terme : Fédérale 1 Féminine."
+      }
+    },
+    {
+      "id": "team-fregx",
+      "nom": "Féminines Régionales à X",
+      "nomCourt": "Féminines à X",
+      "genre": "F",
+      "format": "X",
+      "competition": "Féminines Régionales à X – Nouvelle-Aquitaine",
+      "niveau": "Territorial (NA)",
+      "poule": "Poule 1",
+      "formatCompo": {
+        "titulaires": 10,
+        "finisseurs": null
+      },
+      "calendrierDisponible": false,
+      "bilan": {
+        "dateReference": "2026-12-13",
+        "rang": 4,
+        "points": 10,
+        "joues": 5,
+        "victoires": 2,
+        "nuls": 0,
+        "defaites": 3,
+        "pointsMarques": null,
+        "pointsEncaisses": null,
+        "difference": -83,
+        "note": "Groupe de développement alimentant directement l'équipe XV."
+      }
+    }
+  ],
+  "categoriesNonChargees": {
+    "note": "Ne pas créer de menus actifs ni de faux joueurs. Afficher une mention discrète : « Autres catégories prêtes via import CSV Oval-e ».",
+    "liste": [
+      "Juniors Masculins U19 (Régional 1 NA)",
+      "Cadets Masculins U16 (Régional 1 NA)",
+      "Juniors Féminines F-18 à X (Territorial NA)",
+      "Section Sportive / Sport-Études",
+      "École de Rugby FFR 3 Étoiles (U6–U14 & Baby)",
+      "Rugby à 5 Loisir",
+      "Rugby Santé"
+    ]
+  },
+  "joueurs": [
+    {
+      "id": "plr-jeremias-tarter",
+      "nomComplet": "Jeremias Tarter",
+      "prenom": "Jeremias",
+      "nom": "Tarter",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Pilier droit",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": true,
+      "provenance": "RC Valencia (Espagne D1) / Argentina XV",
+      "nationalite": {
+        "codeDrapeau": "AR",
+        "libelle": "Argentine",
+        "civileConfirmee": true,
+        "aConfirmerOvale": false
+      },
+      "dateNaissance": "1997-03-25",
+      "anthropometrie": {
+        "tailleCm": 187,
+        "poidsKg": 120
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 6,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lucca-dambola-riera",
+      "nomComplet": "Lucca D'Ambola Riera",
+      "prenom": "Lucca",
+      "nom": "D'Ambola Riera",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": true,
+      "provenance": "Amatori Alghero (ITA) / Buccaneers RFC (IRL)",
+      "nationalite": {
+        "codeDrapeau": "AR",
+        "libelle": "Argentine (filière UAR)",
+        "civileConfirmee": true,
+        "aConfirmerOvale": false
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": 198,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 10,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lucas-soullard",
+      "nomComplet": "Lucas Soullard",
+      "prenom": "Lucas",
+      "nom": "Soullard",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur / Pilier gauche",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 10,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-gabriel-nallet",
+      "nomComplet": "Gabriel Nallet",
+      "prenom": "Gabriel",
+      "nom": "Nallet",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Pilier droit",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 10,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-rudy-ancarno",
+      "nomComplet": "Rudy Ancarno",
+      "prenom": "Rudy",
+      "nom": "Ancarno",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Pilier gauche",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 6,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-gracias-amegee",
+      "nomComplet": "Gracias Amegee",
+      "prenom": "Gracias",
+      "nom": "Amegee",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3",
+        "team-exb"
+      ],
+      "passerelle": true,
+      "poste": "Pilier",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (à confirmer Oval-e)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": "Dont 3 essais en Excellence B"
+      }
+    },
+    {
+      "id": "plr-josian-imbola",
+      "nomComplet": "Josian Imbola",
+      "prenom": "Josian",
+      "nom": "Imbola",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Pilier droit",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 3,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-nathan-henry",
+      "nomComplet": "Nathan Henry",
+      "prenom": "Nathan",
+      "nom": "Henry",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur / Pilier",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": true,
+      "provenance": "C'Chartres Rugby",
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 1,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-yannick-serra",
+      "nomComplet": "Yannick Serra",
+      "prenom": "Yannick",
+      "nom": "Serra",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3",
+        "team-exb"
+      ],
+      "passerelle": true,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-bilel-souid",
+      "nomComplet": "Bilel Souid",
+      "prenom": "Bilel",
+      "nom": "Souid",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": 2,
+        "transformations": null,
+        "penalites": null,
+        "points": 10,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-eliot-munier",
+      "nomComplet": "Eliot Munier",
+      "prenom": "Eliot",
+      "nom": "Munier",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-brewen-foezon",
+      "nomComplet": "Brewen Foezon",
+      "prenom": "Brewen",
+      "nom": "Foezon",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3",
+        "team-exb"
+      ],
+      "passerelle": true,
+      "poste": "2e / 3e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": 2,
+        "transformations": null,
+        "penalites": null,
+        "points": 10,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-hugo-houel",
+      "nomComplet": "Hugo Houel",
+      "prenom": "Hugo",
+      "nom": "Houel",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne aile / centre",
+      "ligne": "Avant",
+      "roles": [
+        "Capitaine"
+      ],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": 2,
+        "transformations": null,
+        "penalites": null,
+        "points": 10,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-tom-bisson",
+      "nomComplet": "Tom Bisson",
+      "prenom": "Tom",
+      "nom": "Bisson",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne aile",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": 2,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-kalvin-lachasse",
+      "nomComplet": "Kalvin Lachasse",
+      "prenom": "Kalvin",
+      "nom": "Lachasse",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne centre",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": true,
+      "provenance": "C'Chartres Rugby",
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 6,
+        "essais": 2,
+        "transformations": null,
+        "penalites": null,
+        "points": 10,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-arnaud-villeneuve",
+      "nomComplet": "Arnaud Villeneuve",
+      "prenom": "Arnaud",
+      "nom": "Villeneuve",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Arrière / Ailier (Buteur)",
+      "ligne": "Trois-quarts",
+      "roles": [
+        "Buteur n°1"
+      ],
+      "recrue2026": true,
+      "provenance": "C'Chartres Rugby (ex-RC Vannes)",
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 10,
+        "essais": 7,
+        "transformations": 33,
+        "penalites": 19,
+        "points": 158,
+        "note": "35,5 % des points de l'équipe en Fédérale 3"
+      }
+    },
+    {
+      "id": "plr-hugo-henry",
+      "nomComplet": "Hugo Henry",
+      "prenom": "Hugo",
+      "nom": "Henry",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Ailier / Arrière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": 8,
+        "transformations": null,
+        "penalites": null,
+        "points": 40,
+        "note": "8 essais F3 (10 TCC incl. Excellence B)"
+      }
+    },
+    {
+      "id": "plr-jimy-buch",
+      "nomComplet": "Jimy Buch",
+      "prenom": "Jimy",
+      "nom": "Buch",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Centre",
+      "ligne": "Trois-quarts",
+      "roles": [
+        "Capitaine J1"
+      ],
+      "recrue2026": true,
+      "provenance": "Niort RC (Nationale)",
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 3,
+        "essais": 3,
+        "transformations": null,
+        "penalites": null,
+        "points": 15,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-iyad-bouaouinate",
+      "nomComplet": "Iyad Bouaouinate",
+      "prenom": "Iyad",
+      "nom": "Bouaouinate",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Ailier / Centre",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 10,
+        "essais": 4,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-nicolas-christophe",
+      "nomComplet": "Nicolas Christophe",
+      "prenom": "Nicolas",
+      "nom": "Christophe",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Centre / Ouvreur",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": 4,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-hugo-raison",
+      "nomComplet": "Hugo Raison",
+      "prenom": "Hugo",
+      "nom": "Raison",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Ailier",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 6,
+        "essais": 4,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": "Dont un quadruplé contre Stade Foyen"
+      }
+    },
+    {
+      "id": "plr-paul-soulignac",
+      "nomComplet": "Paul Soulignac",
+      "prenom": "Paul",
+      "nom": "Soulignac",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3",
+        "team-exb"
+      ],
+      "passerelle": true,
+      "poste": "Demi d'ouverture",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": true,
+      "provenance": "Pessac Alouette",
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 7,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": "Également éducateur au club"
+      }
+    },
+    {
+      "id": "plr-emilien-monrouzeau",
+      "nomComplet": "Émilien Monrouzeau",
+      "prenom": "Émilien",
+      "nom": "Monrouzeau",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Demi d'ouverture",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 6,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": "775 pts en 84 matchs en carrière"
+      }
+    },
+    {
+      "id": "plr-dorian-reymond",
+      "nomComplet": "Dorian Reymond",
+      "prenom": "Dorian",
+      "nom": "Reymond",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": 1,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-etienne-benvenuto",
+      "nomComplet": "Étienne Benvenuto",
+      "prenom": "Étienne",
+      "nom": "Benvenuto",
+      "genre": "M",
+      "equipePrincipaleId": "team-f3",
+      "equipeIds": [
+        "team-f3"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée / Arrière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 2,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-ilan-panno",
+      "nomComplet": "Ilan Panno",
+      "prenom": "Ilan",
+      "nom": "Panno",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb",
+        "team-f3"
+      ],
+      "passerelle": true,
+      "poste": "Demi d'ouverture",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 10,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-anatole-catrou",
+      "nomComplet": "Anatole Catrou",
+      "prenom": "Anatole",
+      "nom": "Catrou",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-romain-feugeade",
+      "nomComplet": "Romain Feugeade",
+      "prenom": "Romain",
+      "nom": "Feugeade",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lilian-fazilleau",
+      "nomComplet": "Lilian Fazilleau",
+      "prenom": "Lilian",
+      "nom": "Fazilleau",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb",
+        "team-f3"
+      ],
+      "passerelle": true,
+      "poste": "Talonneur / Centre",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-charly-arnault",
+      "nomComplet": "Charly Arnault",
+      "prenom": "Charly",
+      "nom": "Arnault",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-antonin-hubert",
+      "nomComplet": "Antonin Hubert",
+      "prenom": "Antonin",
+      "nom": "Hubert",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": true,
+      "provenance": "Blois",
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-allan-maillard",
+      "nomComplet": "Allan Maillard",
+      "prenom": "Allan",
+      "nom": "Maillard",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-marius-chaleroux",
+      "nomComplet": "Marius Chaleroux",
+      "prenom": "Marius",
+      "nom": "Chaleroux",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Ailier",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-alexandre-delange",
+      "nomComplet": "Alexandre Delange",
+      "prenom": "Alexandre",
+      "nom": "Delange",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée / Centre",
+      "ligne": "Trois-quarts",
+      "roles": [
+        "Capitaine B"
+      ],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-enzo-aubert",
+      "nomComplet": "Enzo Aubert",
+      "prenom": "Enzo",
+      "nom": "Aubert",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Pilier",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-florent-barre",
+      "nomComplet": "Florent Barré",
+      "prenom": "Florent",
+      "nom": "Barré",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": "Également membre du Comité Directeur"
+      }
+    },
+    {
+      "id": "plr-virgile-jouvenot",
+      "nomComplet": "Virgile Jouvenot",
+      "prenom": "Virgile",
+      "nom": "Jouvenot",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-esaie-francois",
+      "nomComplet": "Esaïe François",
+      "prenom": "Esaïe",
+      "nom": "François",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Pilier",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 8,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-clement-buisson",
+      "nomComplet": "Clément Buisson",
+      "prenom": "Clément",
+      "nom": "Buisson",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur / 3e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-ilian-badache-couvrat",
+      "nomComplet": "Ilian Badache Couvrat",
+      "prenom": "Ilian",
+      "nom": "Badache Couvrat",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Centre",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 9,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-samuel-mackerron",
+      "nomComplet": "Samuel Mackerron",
+      "prenom": "Samuel",
+      "nom": "Mackerron",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "Centre",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "ES",
+        "libelle": "Parcours Espagne U16B (à confirmer Oval-e)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 3,
+        "essais": 3,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": "3 titularisations, 3 essais"
+      }
+    },
+    {
+      "id": "plr-zachary-wright",
+      "nomComplet": "Zachary Wright",
+      "prenom": "Zachary",
+      "nom": "Wright",
+      "genre": "M",
+      "equipePrincipaleId": "team-exb",
+      "equipeIds": [
+        "team-exb"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière France (FFR)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": null,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-prescillia-diallo",
+      "nomComplet": "Prescillia Diallo",
+      "prenom": "Prescillia",
+      "nom": "Diallo",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 7,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lalie-cartier",
+      "nomComplet": "Lalie Cartier",
+      "prenom": "Lalie",
+      "nom": "Cartier",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-francesca-faulcon",
+      "nomComplet": "Francesca Faulcon",
+      "prenom": "Francesca",
+      "nom": "Faulcon",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lena-missotte",
+      "nomComplet": "Léna Missotte",
+      "prenom": "Léna",
+      "nom": "Missotte",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-alizee-pelletier",
+      "nomComplet": "Alizée Pelletier",
+      "prenom": "Alizée",
+      "nom": "Pelletier",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-maliana-ongolea",
+      "nomComplet": "Maliana Ongolea",
+      "prenom": "Maliana",
+      "nom": "Ongolea",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR (à confirmer Oval-e)",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": "48 matchs recensés au club"
+      }
+    },
+    {
+      "id": "plr-constance-delavault",
+      "nomComplet": "Constance Delavault",
+      "prenom": "Constance",
+      "nom": "Delavault",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "3e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lilly-elion",
+      "nomComplet": "Lilly Elion",
+      "prenom": "Lilly",
+      "nom": "Elion",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Pilier",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-enola-micheau",
+      "nomComplet": "Enola Micheau",
+      "prenom": "Enola",
+      "nom": "Micheau",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Arrière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-clarisse-mouchard",
+      "nomComplet": "Clarisse Mouchard",
+      "prenom": "Clarisse",
+      "nom": "Mouchard",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Ailière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-blandine-ribardiere",
+      "nomComplet": "Blandine Ribardière",
+      "prenom": "Blandine",
+      "nom": "Ribardière",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Ailière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-jeanne-romain",
+      "nomComplet": "Jeanne Romain",
+      "prenom": "Jeanne",
+      "nom": "Romain",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": null,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-marie-boulesteix",
+      "nomComplet": "Marie Boulesteix",
+      "prenom": "Marie",
+      "nom": "Boulesteix",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": null,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-romane-papon-vives",
+      "nomComplet": "Romane Papon Vives",
+      "prenom": "Romane",
+      "nom": "Papon Vives",
+      "genre": "F",
+      "equipePrincipaleId": "team-f2f",
+      "equipeIds": [
+        "team-f2f"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": null,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-azilis-boyer",
+      "nomComplet": "Azilis Boyer",
+      "prenom": "Azilis",
+      "nom": "Boyer",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Pilier",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 6,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-sarah-sompayrac",
+      "nomComplet": "Sarah Sompayrac",
+      "prenom": "Sarah",
+      "nom": "Sompayrac",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx",
+        "team-f2f"
+      ],
+      "passerelle": true,
+      "poste": "Demi d'ouverture",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-carla-gerald",
+      "nomComplet": "Carla Gérald",
+      "prenom": "Carla",
+      "nom": "Gérald",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Demi de mêlée",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lea-antier",
+      "nomComplet": "Léa Antier",
+      "prenom": "Léa",
+      "nom": "Antier",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Ailière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-oceane-michaud",
+      "nomComplet": "Océane Michaud",
+      "prenom": "Océane",
+      "nom": "Michaud",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Ailière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-sarah-blondel",
+      "nomComplet": "Sarah Blondel",
+      "prenom": "Sarah",
+      "nom": "Blondel",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Centre",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-lilou-royer",
+      "nomComplet": "Lilou Royer",
+      "prenom": "Lilou",
+      "nom": "Royer",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-nais-pitaud",
+      "nomComplet": "Naïs Pitaud",
+      "prenom": "Naïs",
+      "nom": "Pitaud",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 5,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-fepaki-maka",
+      "nomComplet": "Fepaki Maka",
+      "prenom": "Fepaki",
+      "nom": "Maka",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx",
+        "team-f2f"
+      ],
+      "passerelle": true,
+      "poste": "2e ligne",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": "FR",
+        "libelle": "Filière FFR",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": null,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-oleksandra-maksymova",
+      "nomComplet": "Oleksandra Maksymova",
+      "prenom": "Oleksandra",
+      "nom": "Maksymova",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Talonneur",
+      "ligne": "Avant",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": null,
+        "libelle": "À confirmer Oval-e",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    },
+    {
+      "id": "plr-sagal-abdulkader-idriss",
+      "nomComplet": "Sagal Abdulkader Idriss",
+      "prenom": "Sagal",
+      "nom": "Abdulkader Idriss",
+      "genre": "F",
+      "equipePrincipaleId": "team-fregx",
+      "equipeIds": [
+        "team-fregx"
+      ],
+      "passerelle": false,
+      "poste": "Ailière",
+      "ligne": "Trois-quarts",
+      "roles": [],
+      "recrue2026": false,
+      "provenance": null,
+      "nationalite": {
+        "codeDrapeau": null,
+        "libelle": "À confirmer Oval-e",
+        "civileConfirmee": false,
+        "aConfirmerOvale": true
+      },
+      "dateNaissance": null,
+      "anthropometrie": {
+        "tailleCm": null,
+        "poidsKg": null
+      },
+      "statutMedicalBase": "Apte",
+      "stats2026_2027": {
+        "feuilles": 4,
+        "essais": null,
+        "transformations": null,
+        "penalites": null,
+        "points": null,
+        "note": null
+      }
+    }
+  ],
+  "competitions": {
+    "federale3_poule14": {
+      "equipeId": "team-f3",
+      "nom": "Fédérale 3 — Poule 14 (2026-2027)",
+      "zonesReglementaires": [
+        {
+          "rangs": [
+            1,
+            2,
+            3
+          ],
+          "libelle": "32es de finale directs",
+          "code": "qualif_directe"
+        },
+        {
+          "rangs": [
+            4,
+            5
+          ],
+          "libelle": "Barrages",
+          "code": "barrages"
+        },
+        {
+          "rangs": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "libelle": "Promotion Nationale 2027-2028",
+          "code": "promotion_nationale"
+        },
+        {
+          "rangs": [
+            9,
+            10
+          ],
+          "libelle": "Relégation Régionale 1",
+          "code": "relegation"
+        }
+      ],
+      "classementApresJ10": [
+        {
+          "rang": 1,
+          "club": "Niort RC",
+          "points": 35,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 2,
+          "club": "SA Rochefort",
+          "points": 33,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 3,
+          "club": "SC Surgérien",
+          "points": 32,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 4,
+          "club": "Stade Poitevin Rugby",
+          "points": 31,
+          "difference": 239,
+          "estClubCourant": true
+        },
+        {
+          "rang": 5,
+          "club": "RC Puilboreau",
+          "points": 23,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 6,
+          "club": "US Saintes",
+          "points": 18,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 7,
+          "club": "Stade Blayais",
+          "points": 17,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 8,
+          "club": "SA Parthenaisien",
+          "points": 15,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 9,
+          "club": "SC Chinonais",
+          "points": 15,
+          "difference": null,
+          "estClubCourant": false
+        },
+        {
+          "rang": 10,
+          "club": "Stade Foyen",
+          "points": -2,
+          "difference": null,
+          "estClubCourant": false
+        }
+      ],
+      "resultatsPhaseAller": [
+        {
+          "id": "f3-a1",
+          "date": "2026-09-13",
+          "lieu": "Domicile",
+          "adversaire": "SA Rochefort",
+          "scoreSPR": 51,
+          "scoreAdversaire": 20,
+          "issue": "V"
+        },
+        {
+          "id": "f3-a2",
+          "date": null,
+          "lieu": "Domicile",
+          "adversaire": "US Saintes",
+          "scoreSPR": 43,
+          "scoreAdversaire": 25,
+          "issue": "V"
+        },
+        {
+          "id": "f3-a3",
+          "date": "2026-10-11",
+          "lieu": "Domicile",
+          "adversaire": "Stade Foyen",
+          "scoreSPR": 99,
+          "scoreAdversaire": 0,
+          "issue": "V"
+        },
+        {
+          "id": "f3-a4",
+          "date": "2026-10-31",
+          "lieu": "Domicile",
+          "adversaire": "SC Surgérien",
+          "scoreSPR": 26,
+          "scoreAdversaire": 17,
+          "issue": "V"
+        },
+        {
+          "id": "f3-a5",
+          "date": null,
+          "lieu": "Domicile",
+          "adversaire": "Stade Blayais",
+          "scoreSPR": 46,
+          "scoreAdversaire": 0,
+          "issue": "V"
+        },
+        {
+          "id": "f3-a6",
+          "date": null,
+          "lieu": "Extérieur",
+          "adversaire": "RC Puilboreau",
+          "scoreSPR": 35,
+          "scoreAdversaire": 42,
+          "issue": "D"
+        },
+        {
+          "id": "f3-a7",
+          "date": "2026-10-18",
+          "lieu": "Extérieur",
+          "adversaire": "Niort RC",
+          "scoreSPR": 22,
+          "scoreAdversaire": 24,
+          "issue": "D"
+        },
+        {
+          "id": "f3-a8",
+          "date": null,
+          "lieu": "Extérieur",
+          "adversaire": "SC Chinonais",
+          "scoreSPR": 81,
+          "scoreAdversaire": 21,
+          "issue": "V"
+        },
+        {
+          "id": "f3-a9",
+          "date": null,
+          "lieu": "Extérieur",
+          "adversaire": "SA Parthenaisien",
+          "scoreSPR": 15,
+          "scoreAdversaire": 20,
+          "issue": "D"
+        },
+        {
+          "id": "f3-a10",
+          "date": null,
+          "lieu": "Extérieur",
+          "adversaire": "SA Rochefort",
+          "scoreSPR": 27,
+          "scoreAdversaire": 37,
+          "issue": "D"
+        }
+      ],
+      "calendrierPhaseRetour": [
+        {
+          "id": "f3-r1",
+          "date": "2027-01-10",
+          "heureLocale": "15:15",
+          "fuseau": "Europe/Paris",
+          "lieu": "Domicile",
+          "adversaire": "RC Puilboreau",
+          "stade": "Stade Paul-Rébeilleau"
+        },
+        {
+          "id": "f3-r2",
+          "date": "2027-01-17",
+          "heureLocale": null,
+          "fuseau": "Europe/Paris",
+          "lieu": "Extérieur",
+          "adversaire": "US Saintes",
+          "stade": null
+        },
+        {
+          "id": "f3-r3",
+          "date": "2027-01-31",
+          "heureLocale": null,
+          "fuseau": "Europe/Paris",
+          "lieu": "Extérieur",
+          "adversaire": "Stade Foyen",
+          "stade": null
+        },
+        {
+          "id": "f3-r4",
+          "date": "2027-02-07",
+          "heureLocale": null,
+          "fuseau": "Europe/Paris",
+          "lieu": "Domicile",
+          "adversaire": "Niort RC",
+          "stade": "Stade Paul-Rébeilleau"
+        },
+        {
+          "id": "f3-r5",
+          "date": "2027-02-28",
+          "heureLocale": null,
+          "fuseau": "Europe/Paris",
+          "lieu": "Extérieur",
+          "adversaire": "SC Surgérien",
+          "stade": null
+        },
+        {
+          "id": "f3-r6",
+          "date": "2027-03-07",
+          "heureLocale": null,
+          "fuseau": "Europe/Paris",
+          "lieu": "Domicile",
+          "adversaire": "SC Chinonais",
+          "stade": "Stade Paul-Rébeilleau"
+        },
+        {
+          "id": "f3-r7",
+          "date": "2027-03-28",
+          "heureLocale": null,
+          "fuseau": "Europe/Paris",
+          "lieu": "Extérieur",
+          "adversaire": "Stade Blayais",
+          "stade": null
+        },
+        {
+          "id": "f3-r8",
+          "date": "2027-04-04",
+          "heureLocale": null,
+          "fuseau": "Europe/Paris",
+          "lieu": "Domicile",
+          "adversaire": "SA Parthenaisien",
+          "stade": "Stade Paul-Rébeilleau"
+        }
+      ]
+    }
+  },
+  "testsPhysiquesCatalogue": [
+    {
+      "id": "bronco-1200",
+      "nom": "Bronco Test (1 200 m)",
+      "famille": "Endurance",
+      "materiel": "Plots + chronomètre (terrain)",
+      "unite": "s (affichage mm:ss)",
+      "meilleurSi": "plus_bas",
+      "formule": "MAS (m/s) = 1200 / (temps_s - 20.3)",
+      "reperes": {
+        "clubHommes": {
+          "Avant": "5:15–5:45",
+          "Trois-quarts": "4:45–5:15"
+        },
+        "litteratureHommes": {
+          "Avant": "5:21",
+          "Trois-quarts": "4:57"
+        },
+        "litteratureFemmes": {
+          "Avant": "6:38",
+          "Trois-quarts": "5:52"
+        }
+      }
+    },
+    {
+      "id": "ift-30-15",
+      "nom": "30-15 IFT",
+      "famille": "Endurance",
+      "materiel": "Plots + bande audio (terrain 40 m)",
+      "unite": "km/h (VIFT)",
+      "meilleurSi": "plus_haut",
+      "formule": null,
+      "reperes": {
+        "adultesEntraines": "20,1–21,1 km/h",
+        "note": "Ajuster l'interprétation selon la masse corporelle chez les avants."
+      }
+    },
+    {
+      "id": "yoyo-ir1",
+      "nom": "Yo-Yo IR1",
+      "famille": "Endurance",
+      "materiel": "Plots + bande audio (terrain 2×20 m)",
+      "unite": "m + palier",
+      "meilleurSi": "plus_haut",
+      "formule": null,
+      "reperes": null
+    },
+    {
+      "id": "sprints-10-20-40",
+      "nom": "Sprints 10 m / 20 m / 40 m",
+      "famille": "Vitesse",
+      "materiel": "Chronomètre / vidéo / cellules (terrain)",
+      "unite": "s",
+      "meilleurSi": "plus_bas",
+      "formule": "Sprint Momentum (kg·m/s) = poidsKg * (10 / temps10mS) — calculé uniquement si poids renseigné",
+      "reperes": {
+        "subElite10m": {
+          "Avant": "1,78 ± 0,07 s",
+          "Trois-quarts": "1,68 ± 0,06 s"
+        }
+      }
+    },
+    {
+      "id": "test-505",
+      "nom": "Test 505 (G/D)",
+      "famille": "Agilité",
+      "materiel": "Plots + chronomètre (terrain)",
+      "unite": "s",
+      "meilleurSi": "plus_bas",
+      "formule": "Asymétrie (%) = |gauche - droite| / max(gauche, droite) * 100",
+      "reperes": null
+    },
+    {
+      "id": "broad-jump",
+      "nom": "Broad Jump",
+      "famille": "Puissance",
+      "materiel": "Mètre ruban (terrain)",
+      "unite": "cm",
+      "meilleurSi": "plus_haut",
+      "formule": null,
+      "reperes": {
+        "clubDeveloppement": "209–216 cm"
+      }
+    }
+  ],
+  "protocoleCartonBleuFFR": {
+    "saison": "2026-2027",
+    "referentMedical": "Dr Alain Verneau",
+    "tranchesAge": {
+      "adulte_19_plus": {
+        "libelle": "≥ 19 ans",
+        "parDefaut": true,
+        "sansContactJours": 4,
+        "contactJours": 11,
+        "retourMatchJours": 21,
+        "certificatMedicalAvantContact": true
+      },
+      "jeune_moins_19": {
+        "libelle": "< 19 ans",
+        "parDefaut": false,
+        "sansContactJours": 4,
+        "contactJours": 18,
+        "retourMatchJours": 23,
+        "certificatMedicalAvantContact": true
+      }
+    },
+    "recidives12Mois": [
+      {
+        "numero": 1,
+        "libelle": "1re commotion (12 mois)",
+        "regle": "Délai selon tranche d'âge (21 j ou 23 j)",
+        "avisNeurologueObligatoire": false
+      },
+      {
+        "numero": 2,
+        "libelle": "2e commotion (12 mois)",
+        "arretMinJours": 42,
+        "avisNeurologueObligatoire": false
+      },
+      {
+        "numero": 3,
+        "libelle": "3e+ commotion (12 mois)",
+        "arretMinJours": 90,
+        "arretMaxJours": 180,
+        "avisNeurologueObligatoire": true
+      }
+    ],
+    "delaiEntrePaliersHeures": "24–48 h sans symptôme",
+    "paliersGRTP": [
+      {
+        "palier": 1,
+        "libelle": "Repos relatif (24–48 h)",
+        "description": "Activités quotidiennes douces n'aggravant pas les symptômes."
+      },
+      {
+        "palier": 2,
+        "libelle": "Activité aérobie légère",
+        "description": "Marche ou vélo stationnaire à faible intensité."
+      },
+      {
+        "palier": 3,
+        "libelle": "Exercice spécifique individuel",
+        "description": "Course progressive sans impact ni contact."
+      },
+      {
+        "palier": 4,
+        "libelle": "Entraînement sans contact",
+        "description": "Exercices collectifs plus complexes, passes, travail technique sans contact (à partir de J+4)."
+      },
+      {
+        "palier": 5,
+        "libelle": "Entraînement avec contact",
+        "description": "Uniquement après certificat médical (J+11 si ≥ 19 ans, J+18 si < 19 ans)."
+      },
+      {
+        "palier": 6,
+        "libelle": "Retour à la compétition",
+        "description": "Après validation commission médicale régionale FFR (J+21 si ≥ 19 ans, J+23 si < 19 ans)."
+      }
+    ],
+    "validationFinale": "Certificat médical + validation par la commission médicale régionale FFR avant levée du blocage."
+  },
+  "referentielsConditionnels": {
+    "note": "À activer uniquement si les 3 applications de référence intègrent déjà Hooper et sRPE / ACWR.",
+    "hooper": {
+      "items": [
+        "Sommeil",
+        "Fatigue",
+        "Stress",
+        "Courbatures"
+      ],
+      "echelle": {
+        "min": 1,
+        "max": 7,
+        "libelleMin": "Optimal",
+        "libelleMax": "Très dégradé"
+      },
+      "total": {
+        "min": 4,
+        "max": 28
+      },
+      "alerte": {
+        "totalMin": 18,
+        "itemIsolMin": 6
+      }
+    },
+    "srpeAcwr": {
+      "borg": {
+        "min": 0,
+        "max": 10
+      },
+      "formuleCharge": "Borg CR-10 * durée (min) = Unités Arbitraires (UA)",
+      "fenetreAigueJours": 7,
+      "fenetreChroniqueJours": 28,
+      "zones": [
+        {
+          "max": 0.8,
+          "libelle": "Sous-charge",
+          "statut": "vigilance"
+        },
+        {
+          "min": 0.8,
+          "max": 1.3,
+          "libelle": "Optimal",
+          "statut": "optimal"
+        },
+        {
+          "min": 1.3,
+          "max": 1.5,
+          "libelle": "Vigilance",
+          "statut": "vigilance"
+        },
+        {
+          "min": 1.5,
+          "libelle": "Sur-risque",
+          "statut": "alerte"
+        }
+      ],
+      "avertissement": "À toujours croiser avec l'indice de Hooper et l'appréciation clinique du staff."
+    }
+  },
+  "demoData": {
+    "avertissementGlobal": "TOUTES les entrées ci-dessous sont des simulations fictives créées pour la démonstration. Elles ne représentent ni des blessures réelles ni des scores physiques réels.",
+    "blessures": [
+      {
+        "id": "demo-inj-01",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "joueurId": "plr-dorian-reymond",
+        "zoneAnatomique": "Cheville",
+        "type": "Entorse latérale (grade II)",
+        "gravite": "Modérée",
+        "dateDebut": "2026-12-08",
+        "dateRetourEstimee": "2027-01-05",
+        "statut": "Indisponible",
+        "referentMedical": "Dr Alain Verneau",
+        "note": "Cas fictif de démonstration — ne reflète pas l'état de santé réel du joueur."
+      },
+      {
+        "id": "demo-inj-02",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "joueurId": "plr-eliot-munier",
+        "zoneAnatomique": "Ischio-jambiers",
+        "type": "Raideur / surcharge post-match",
+        "gravite": "Légère",
+        "dateDebut": "2026-12-13",
+        "dateRetourEstimee": "2026-12-20",
+        "statut": "Reprise aménagée",
+        "referentMedical": "Dr Alain Verneau",
+        "note": "Cas fictif de démonstration — ne reflète pas l'état de santé réel du joueur."
+      }
+    ],
+    "commotions": [
+      {
+        "id": "demo-cb-01",
+        "isDemo": true,
+        "badge": "SIMULATION DÉMO",
+        "joueurId": "plr-tom-bisson",
+        "dateIncident": "2026-12-06",
+        "trancheAge": "adulte_19_plus",
+        "recidiveNumero": 1,
+        "statut": "En cours — Bloqué match",
+        "palierActuel": 4,
+        "datesSeuils": {
+          "sansContactMin": "2026-12-10",
+          "contactMin": "2026-12-17",
+          "retourMatchMin": "2026-12-27"
+        },
+        "paliersValides": [
+          1,
+          2,
+          3
+        ],
+        "certificatMedicalRecu": false,
+        "validationCommissionRegionale": false,
+        "referentMedical": "Dr Alain Verneau",
+        "note": "Simulation fictive de démonstration — ce joueur n'est pas réellement sous Carton Bleu."
+      }
+    ],
+    "campagnesTests": [
+      {
+        "id": "camp-2026-08",
+        "nom": "Pré-saison Août 2026",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉES DÉMO"
+      },
+      {
+        "id": "camp-2026-12",
+        "nom": "Mi-saison Décembre 2026",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉES DÉMO"
+      }
+    ],
+    "resultatsTests": [
+      {
+        "id": "res-camp-2026-08-jeremias-tarter",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-jeremias-tarter",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 348,
+            "tempsFormate": "5:48",
+            "masMsCalculee": 3.66,
+            "masKmhCalculee": 13.18
+          },
+          "ift30_15": {
+            "viftKmh": 17.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1120,
+            "palier": "16.1"
+          },
+          "sprints": {
+            "t10mS": 1.89,
+            "t20mS": 3.24,
+            "t40mS": 5.82,
+            "sprintMomentum10mKgMs": 634.9
+          },
+          "test505": {
+            "gaucheS": 2.58,
+            "droiteS": 2.53,
+            "asymetriePct": 1.94
+          },
+          "broadJump": {
+            "distanceCm": 206
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-jeremias-tarter",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-jeremias-tarter",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 336,
+            "tempsFormate": "5:36",
+            "masMsCalculee": 3.8,
+            "masKmhCalculee": 13.68
+          },
+          "ift30_15": {
+            "viftKmh": 18.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1240,
+            "palier": "16.4"
+          },
+          "sprints": {
+            "t10mS": 1.85,
+            "t20mS": 3.18,
+            "t40mS": 5.71,
+            "sprintMomentum10mKgMs": 648.6
+          },
+          "test505": {
+            "gaucheS": 2.54,
+            "droiteS": 2.5,
+            "asymetriePct": 1.57
+          },
+          "broadJump": {
+            "distanceCm": 212
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-lucca-dambola-riera",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-lucca-dambola-riera",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 334,
+            "tempsFormate": "5:34",
+            "masMsCalculee": 3.83,
+            "masKmhCalculee": 13.79
+          },
+          "ift30_15": {
+            "viftKmh": 18.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1360,
+            "palier": "16.7"
+          },
+          "sprints": {
+            "t10mS": 1.84,
+            "t20mS": 3.16,
+            "t40mS": 5.66,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.52,
+            "droiteS": 2.49,
+            "asymetriePct": 1.19
+          },
+          "broadJump": {
+            "distanceCm": 214
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-lucca-dambola-riera",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-lucca-dambola-riera",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 324,
+            "tempsFormate": "5:24",
+            "masMsCalculee": 3.95,
+            "masKmhCalculee": 14.22
+          },
+          "ift30_15": {
+            "viftKmh": 19.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1480,
+            "palier": "17.2"
+          },
+          "sprints": {
+            "t10mS": 1.81,
+            "t20mS": 3.11,
+            "t40mS": 5.58,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.48,
+            "droiteS": 2.46,
+            "asymetriePct": 0.81
+          },
+          "broadJump": {
+            "distanceCm": 220
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-lucas-soullard",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-lucas-soullard",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 330,
+            "tempsFormate": "5:30",
+            "masMsCalculee": 3.87,
+            "masKmhCalculee": 13.93
+          },
+          "ift30_15": {
+            "viftKmh": 18.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1400,
+            "palier": "16.8"
+          },
+          "sprints": {
+            "t10mS": 1.82,
+            "t20mS": 3.14,
+            "t40mS": 5.62,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.49,
+            "droiteS": 2.46,
+            "asymetriePct": 1.2
+          },
+          "broadJump": {
+            "distanceCm": 215
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-lucas-soullard",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-lucas-soullard",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 319,
+            "tempsFormate": "5:19",
+            "masMsCalculee": 4.02,
+            "masKmhCalculee": 14.47
+          },
+          "ift30_15": {
+            "viftKmh": 19.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1520,
+            "palier": "17.3"
+          },
+          "sprints": {
+            "t10mS": 1.79,
+            "t20mS": 3.09,
+            "t40mS": 5.54,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.45,
+            "droiteS": 2.43,
+            "asymetriePct": 0.82
+          },
+          "broadJump": {
+            "distanceCm": 221
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-hugo-houel",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-hugo-houel",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 318,
+            "tempsFormate": "5:18",
+            "masMsCalculee": 4.03,
+            "masKmhCalculee": 14.51
+          },
+          "ift30_15": {
+            "viftKmh": 19.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1600,
+            "palier": "17.5"
+          },
+          "sprints": {
+            "t10mS": 1.78,
+            "t20mS": 3.07,
+            "t40mS": 5.49,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.44,
+            "droiteS": 2.41,
+            "asymetriePct": 1.23
+          },
+          "broadJump": {
+            "distanceCm": 222
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-hugo-houel",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-hugo-houel",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 309,
+            "tempsFormate": "5:09",
+            "masMsCalculee": 4.16,
+            "masKmhCalculee": 14.98
+          },
+          "ift30_15": {
+            "viftKmh": 20.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1720,
+            "palier": "17.8"
+          },
+          "sprints": {
+            "t10mS": 1.75,
+            "t20mS": 3.02,
+            "t40mS": 5.41,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.4,
+            "droiteS": 2.38,
+            "asymetriePct": 0.83
+          },
+          "broadJump": {
+            "distanceCm": 228
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-kalvin-lachasse",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-kalvin-lachasse",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 322,
+            "tempsFormate": "5:22",
+            "masMsCalculee": 3.98,
+            "masKmhCalculee": 14.33
+          },
+          "ift30_15": {
+            "viftKmh": 19.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1520,
+            "palier": "17.3"
+          },
+          "sprints": {
+            "t10mS": 1.79,
+            "t20mS": 3.09,
+            "t40mS": 5.53,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.46,
+            "droiteS": 2.42,
+            "asymetriePct": 1.63
+          },
+          "broadJump": {
+            "distanceCm": 220
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-kalvin-lachasse",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-kalvin-lachasse",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 313,
+            "tempsFormate": "5:13",
+            "masMsCalculee": 4.1,
+            "masKmhCalculee": 14.76
+          },
+          "ift30_15": {
+            "viftKmh": 19.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1640,
+            "palier": "17.6"
+          },
+          "sprints": {
+            "t10mS": 1.76,
+            "t20mS": 3.04,
+            "t40mS": 5.44,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.42,
+            "droiteS": 2.39,
+            "asymetriePct": 1.24
+          },
+          "broadJump": {
+            "distanceCm": 226
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-arnaud-villeneuve",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-arnaud-villeneuve",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 296,
+            "tempsFormate": "4:56",
+            "masMsCalculee": 4.35,
+            "masKmhCalculee": 15.66
+          },
+          "ift30_15": {
+            "viftKmh": 20.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1840,
+            "palier": "18.3"
+          },
+          "sprints": {
+            "t10mS": 1.7,
+            "t20mS": 2.94,
+            "t40mS": 5.21,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.35,
+            "droiteS": 2.32,
+            "asymetriePct": 1.28
+          },
+          "broadJump": {
+            "distanceCm": 232
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-arnaud-villeneuve",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-arnaud-villeneuve",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 289,
+            "tempsFormate": "4:49",
+            "masMsCalculee": 4.47,
+            "masKmhCalculee": 16.09
+          },
+          "ift30_15": {
+            "viftKmh": 21.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1960,
+            "palier": "18.6"
+          },
+          "sprints": {
+            "t10mS": 1.67,
+            "t20mS": 2.9,
+            "t40mS": 5.14,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.31,
+            "droiteS": 2.29,
+            "asymetriePct": 0.87
+          },
+          "broadJump": {
+            "distanceCm": 237
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-hugo-henry",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-hugo-henry",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 292,
+            "tempsFormate": "4:52",
+            "masMsCalculee": 4.42,
+            "masKmhCalculee": 15.91
+          },
+          "ift30_15": {
+            "viftKmh": 20.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1880,
+            "palier": "18.4"
+          },
+          "sprints": {
+            "t10mS": 1.68,
+            "t20mS": 2.91,
+            "t40mS": 5.15,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.34,
+            "droiteS": 2.3,
+            "asymetriePct": 1.71
+          },
+          "broadJump": {
+            "distanceCm": 236
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-hugo-henry",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-hugo-henry",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 286,
+            "tempsFormate": "4:46",
+            "masMsCalculee": 4.52,
+            "masKmhCalculee": 16.27
+          },
+          "ift30_15": {
+            "viftKmh": 21.0
+          },
+          "yoyoIr1": {
+            "distanceM": 2000,
+            "palier": "18.7"
+          },
+          "sprints": {
+            "t10mS": 1.65,
+            "t20mS": 2.86,
+            "t40mS": 5.08,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.3,
+            "droiteS": 2.27,
+            "asymetriePct": 1.3
+          },
+          "broadJump": {
+            "distanceCm": 242
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-jimy-buch",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-jimy-buch",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 305,
+            "tempsFormate": "5:05",
+            "masMsCalculee": 4.21,
+            "masKmhCalculee": 15.16
+          },
+          "ift30_15": {
+            "viftKmh": 19.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1680,
+            "palier": "17.7"
+          },
+          "sprints": {
+            "t10mS": 1.73,
+            "t20mS": 2.99,
+            "t40mS": 5.31,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.39,
+            "droiteS": 2.36,
+            "asymetriePct": 1.26
+          },
+          "broadJump": {
+            "distanceCm": 228
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-jimy-buch",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-jimy-buch",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 298,
+            "tempsFormate": "4:58",
+            "masMsCalculee": 4.32,
+            "masKmhCalculee": 15.55
+          },
+          "ift30_15": {
+            "viftKmh": 20.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1800,
+            "palier": "18.2"
+          },
+          "sprints": {
+            "t10mS": 1.7,
+            "t20mS": 2.95,
+            "t40mS": 5.24,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.35,
+            "droiteS": 2.33,
+            "asymetriePct": 0.85
+          },
+          "broadJump": {
+            "distanceCm": 233
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-iyad-bouaouinate",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-iyad-bouaouinate",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 299,
+            "tempsFormate": "4:59",
+            "masMsCalculee": 4.31,
+            "masKmhCalculee": 15.52
+          },
+          "ift30_15": {
+            "viftKmh": 20.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1760,
+            "palier": "18.1"
+          },
+          "sprints": {
+            "t10mS": 1.71,
+            "t20mS": 2.96,
+            "t40mS": 5.25,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.37,
+            "droiteS": 2.33,
+            "asymetriePct": 1.69
+          },
+          "broadJump": {
+            "distanceCm": 230
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-iyad-bouaouinate",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-iyad-bouaouinate",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 291,
+            "tempsFormate": "4:51",
+            "masMsCalculee": 4.43,
+            "masKmhCalculee": 15.95
+          },
+          "ift30_15": {
+            "viftKmh": 20.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1880,
+            "palier": "18.4"
+          },
+          "sprints": {
+            "t10mS": 1.68,
+            "t20mS": 2.92,
+            "t40mS": 5.18,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.33,
+            "droiteS": 2.3,
+            "asymetriePct": 1.29
+          },
+          "broadJump": {
+            "distanceCm": 235
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-08-paul-soulignac",
+        "campagneId": "camp-2026-08",
+        "joueurId": "plr-paul-soulignac",
+        "date": "2026-08-22",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 303,
+            "tempsFormate": "5:03",
+            "masMsCalculee": 4.24,
+            "masKmhCalculee": 15.26
+          },
+          "ift30_15": {
+            "viftKmh": 20.0
+          },
+          "yoyoIr1": {
+            "distanceM": 1720,
+            "palier": "17.8"
+          },
+          "sprints": {
+            "t10mS": 1.74,
+            "t20mS": 3.01,
+            "t40mS": 5.34,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.38,
+            "droiteS": 2.36,
+            "asymetriePct": 0.84
+          },
+          "broadJump": {
+            "distanceCm": 223
+          }
+        }
+      },
+      {
+        "id": "res-camp-2026-12-paul-soulignac",
+        "campagneId": "camp-2026-12",
+        "joueurId": "plr-paul-soulignac",
+        "date": "2026-12-09",
+        "isDemo": true,
+        "badge": "DONNÉE DÉMO",
+        "mesures": {
+          "bronco1200": {
+            "tempsSecondes": 295,
+            "tempsFormate": "4:55",
+            "masMsCalculee": 4.37,
+            "masKmhCalculee": 15.73
+          },
+          "ift30_15": {
+            "viftKmh": 20.5
+          },
+          "yoyoIr1": {
+            "distanceM": 1840,
+            "palier": "18.3"
+          },
+          "sprints": {
+            "t10mS": 1.71,
+            "t20mS": 2.97,
+            "t40mS": 5.27,
+            "sprintMomentum10mKgMs": null
+          },
+          "test505": {
+            "gaucheS": 2.34,
+            "droiteS": 2.32,
+            "asymetriePct": 0.85
+          },
+          "broadJump": {
+            "distanceCm": 228
+          }
+        }
+      }
+    ]
+  }
+}

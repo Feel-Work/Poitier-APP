@@ -1,0 +1,200 @@
+// Onglet 2 : Effectif & fiches joueurs — Liste épurée façon RCA Suivi avec avatars + statuts
+
+import { useMemo, useState } from 'react'
+import AddPlayerModal from '../components/AddPlayerModal'
+import { Avatar, Icon, Seg, StatusPill } from '../components/ui'
+import { calcAge, nf, TEAM_SHORT } from '../constants'
+import { computePlayerLoad, effectiveStatusOf } from '../lib/calc'
+import { exportSquadCsv } from '../lib/csvOvale'
+import { CATEGORIES_NON_CHARGEES } from '../lib/seed'
+import { openPlayerSheet, scopedPlayers, useApp } from '../store'
+import type { LigneRugby, StatutEffectif } from '../types'
+
+export default function Squad() {
+  const { players, injuries, concussions, srpe, wellness, teamScope } = useApp()
+  const [search, setSearch] = useState('')
+  const [ligneFilter, setLigneFilter] = useState<'all' | LigneRugby>('all')
+  const [statutFilter, setStatutFilter] = useState<'all' | StatutEffectif>('all')
+  const [onlyPasserelles, setOnlyPasserelles] = useState(false)
+  const [addModal, setAddModal] = useState<'manual' | 'csv' | null>(null)
+
+  const scoped = useMemo(() => scopedPlayers(players, teamScope), [players, teamScope])
+
+  const enriched = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return scoped
+      .map(p => ({
+        player: p,
+        eff: effectiveStatusOf(p, injuries, concussions),
+        load: computePlayerLoad(p.id, srpe, wellness)
+      }))
+      .filter(({ player, eff }) => {
+        if (ligneFilter !== 'all' && player.ligne !== ligneFilter) return false
+        if (statutFilter !== 'all' && eff.statut !== statutFilter) return false
+        if (onlyPasserelles && player.equipeIds.length <= 1) return false
+        if (!q) return true
+        return (
+          player.nomComplet.toLowerCase().includes(q) ||
+          player.poste.toLowerCase().includes(q) ||
+          (player.provenance ?? '').toLowerCase().includes(q) ||
+          player.nationalite.libelle.toLowerCase().includes(q)
+        )
+      })
+      .sort((a, b) => a.player.nom.localeCompare(b.player.nom, 'fr'))
+  }, [scoped, injuries, concussions, srpe, wellness, search, ligneFilter, statutFilter, onlyPasserelles])
+
+  const passerellesCount = scoped.filter(p => p.equipeIds.length > 1).length
+
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">Effectif 2026-2027 · {scoped.length} licenciés actifs</p>
+          <h1 className="page-title">Effectif</h1>
+        </div>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <button type="button" className="btn sm ghost" onClick={() => exportSquadCsv(enriched.map(x => x.player))}>
+            <Icon name="download" size={15} />
+            Export CSV
+          </button>
+          <button type="button" className="btn sm" onClick={() => setAddModal('csv')}>
+            <Icon name="upload" size={15} />
+            Import CSV Oval-e
+          </button>
+          <button type="button" className="btn sm primary" onClick={() => setAddModal('manual')}>
+            <Icon name="plus" size={15} />
+            Ajouter un joueur
+          </button>
+        </div>
+      </div>
+
+      {/* Barre recherche + filtres épurés */}
+      <div className="stack" style={{ gap: 12 }}>
+        <div className="search-box">
+          <Icon name="search" size={17} />
+          <input
+            type="search"
+            placeholder="Chercher un joueur, un poste, une nationalité…"
+            aria-label="Chercher un joueur"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+          {search && (
+            <button type="button" className="icon-btn" style={{ width: 26, height: 26 }} onClick={() => setSearch('')} aria-label="Effacer">
+              <Icon name="close" size={13} />
+            </button>
+          )}
+        </div>
+
+        <div className="row-between" style={{ gap: 10 }}>
+          <Seg
+            ariaLabel="Filtrer par ligne"
+            value={ligneFilter}
+            onChange={setLigneFilter}
+            options={[
+              { value: 'all', label: 'Tous', count: scoped.length },
+              { value: 'Avant', label: 'Avants', count: scoped.filter(p => p.ligne === 'Avant').length },
+              { value: 'Trois-quarts', label: 'Trois-quarts', count: scoped.filter(p => p.ligne === 'Trois-quarts').length }
+            ]}
+          />
+
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="chip"
+              aria-pressed={onlyPasserelles}
+              onClick={() => setOnlyPasserelles(v => !v)}
+            >
+              Passerelles ({passerellesCount})
+            </button>
+            <select
+              aria-label="Filtrer par statut médical"
+              className="select"
+              style={{ width: 'auto', minHeight: 34, padding: '4px 12px', borderRadius: 999 }}
+              value={statutFilter}
+              onChange={e => setStatutFilter(e.target.value as 'all' | StatutEffectif)}
+            >
+              <option value="all">Tous statuts</option>
+              <option value="Apte">Apte</option>
+              <option value="Reprise aménagée">Reprise aménagée</option>
+              <option value="Indisponible">Indisponible</option>
+              <option value="Carton Bleu FFR">Carton Bleu FFR</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Liste joueurs groupée façon RCA Suivi */}
+      {enriched.length === 0 ? (
+        <div className="empty-state">Aucun joueur ne correspond aux critères sélectionnés.</div>
+      ) : (
+        <div className="list-card">
+          {enriched.map(({ player, eff, load }) => {
+            const age = calcAge(player.dateNaissance)
+            const gabarit = [
+              player.anthropometrie.tailleCm ? `${player.anthropometrie.tailleCm} cm` : null,
+              player.anthropometrie.poidsKg ? `${player.anthropometrie.poidsKg} kg` : null,
+              age !== null ? `${age} ans` : null
+            ]
+              .filter(Boolean)
+              .join(' · ')
+
+            return (
+              <button
+                key={player.id}
+                type="button"
+                className="li"
+                onClick={() => openPlayerSheet(player.id)}
+              >
+                <Avatar player={player} statut={eff.statut} />
+                <span className="li-main">
+                  <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <b>{player.nomComplet}</b>
+                    <span className="pill muted num" style={{ fontSize: 10.5, padding: '1px 6px' }}>
+                      {player.nationalite.codeDrapeau}
+                    </span>
+                    {player.roles.map(r => (
+                      <span key={r} className="pill captain" style={{ fontSize: 10.5, padding: '1px 7px' }}>
+                        {r}
+                      </span>
+                    ))}
+                    {player.equipeIds.length > 1 && (
+                      <span className="pill blue" style={{ fontSize: 10.5, padding: '1px 7px' }}>
+                        Passerelle
+                      </span>
+                    )}
+                  </span>
+                  <span>
+                    {player.poste} · {player.equipeIds.map(id => TEAM_SHORT[id]).join(' / ')}
+                    {gabarit ? ` · ${gabarit}` : ''}
+                    {load.acwr !== null ? ` · ACWR ${nf(load.acwr, 2)}` : ''}
+                  </span>
+                </span>
+                <span className="li-end">
+                  <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} />
+                  <Icon name="chevr" size={14} />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Mention discrète obligatoire sans page active */}
+      <div className="ovale-footer-note">
+        <div>
+          <strong>Autres catégories prêtes via import CSV Oval-e</strong>
+          <div className="small muted" style={{ marginTop: 2 }}>
+            {CATEGORIES_NON_CHARGEES.liste.join(' · ')}
+          </div>
+        </div>
+        <button type="button" className="btn sm ghost" onClick={() => setAddModal('csv')}>
+          <Icon name="upload" size={14} />
+          Importer CSV Oval-e
+        </button>
+      </div>
+
+      {addModal && <AddPlayerModal initialMode={addModal} onClose={() => setAddModal(null)} />}
+    </div>
+  )
+}

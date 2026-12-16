@@ -1,0 +1,721 @@
+// Store central unique — Stade Poitevin Rugby (2026-2027)
+// Stockage direct dans Supabase quand configuré (VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY),
+// sinon mode Démo autonome 100 % en mémoire (aucune donnée médicale en localStorage).
+
+import { useSyncExternalStore } from 'react'
+import { todayIso } from './constants'
+import {
+  calcAsymetrie505,
+  calcBroncoMas,
+  calcSprintMomentum,
+  computeConcussionThresholds,
+  formatBronco
+} from './lib/calc'
+import type { OvalePreviewRow } from './lib/csvOvale'
+import {
+  buildDemoWellnessAndSrpe,
+  buildInitialLineups,
+  DEMO_CAMPAIGNS,
+  DEMO_CONCUSSIONS,
+  DEMO_INJURIES,
+  DEMO_TEST_RESULTS,
+  PLAYERS_SEED
+} from './lib/seed'
+import {
+  campaignToRow,
+  concussionToRow,
+  enqueueSupabase,
+  flushSupabaseQueue,
+  injuryToRow,
+  lineupToRow,
+  loadRemoteSnapshot,
+  pendingSyncCount,
+  playerToRow,
+  srpeToRow,
+  supabase,
+  SUPABASE_ENABLED,
+  testResultToRow,
+  uid,
+  wellnessToRow
+} from './lib/supabase'
+import type {
+  ConcussionRecord,
+  ContexteBlessure,
+  Genre,
+  GraviteBlessure,
+  InjuryRecord,
+  LigneRugby,
+  MatchLineup,
+  Player,
+  SrpeEntry,
+  StatutBlessure,
+  StatutMedicalBase,
+  TabId,
+  TeamId,
+  TeamScope,
+  TestCampaign,
+  TestMesures,
+  TestResult,
+  Theme,
+  ToastItem,
+  TrancheAgeFFR,
+  TypeSeanceSrpe,
+  WellnessEntry
+} from './types'
+
+export interface AppState {
+  theme: Theme
+  tab: TabId
+  teamScope: TeamScope
+  selectedPlayerId: string | null
+  supabaseLive: boolean
+  syncStatus: 'demo' | 'idle' | 'syncing' | 'synced' | 'error'
+  authEmail: string | null
+  pendingSync: number
+  players: Player[]
+  injuries: InjuryRecord[]
+  concussions: ConcussionRecord[]
+  campaigns: TestCampaign[]
+  testResults: TestResult[]
+  lineups: MatchLineup[]
+  wellness: WellnessEntry[]
+  srpe: SrpeEntry[]
+  toasts: ToastItem[]
+}
+
+function readInitialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem('spr.theme')
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    /* ignore */
+  }
+  return 'dark'
+}
+
+const demoLoad = buildDemoWellnessAndSrpe()
+
+let state: AppState = {
+  theme: readInitialTheme(),
+  tab: 'dashboard',
+  teamScope: 'all',
+  selectedPlayerId: null,
+  supabaseLive: SUPABASE_ENABLED,
+  syncStatus: SUPABASE_ENABLED ? 'idle' : 'demo',
+  authEmail: null,
+  pendingSync: pendingSyncCount(),
+  players: PLAYERS_SEED.map(p => ({ ...p, equipeIds: [...p.equipeIds], roles: [...p.roles] })),
+  injuries: DEMO_INJURIES.map(i => ({ ...i })),
+  concussions: DEMO_CONCUSSIONS.map(c => ({ ...c, paliersValides: [...c.paliersValides] })),
+  campaigns: DEMO_CAMPAIGNS.map(c => ({ ...c })),
+  testResults: DEMO_TEST_RESULTS.map(r => ({ ...r })),
+  lineups: buildInitialLineups(PLAYERS_SEED),
+  wellness: demoLoad.wellness,
+  srpe: demoLoad.srpe,
+  toasts: []
+}
+
+const listeners = new Set<() => void>()
+
+function emit() {
+  for (const fn of listeners) fn()
+}
+
+function setState(patch: Partial<AppState>) {
+  state = { ...state, ...patch }
+  emit()
+}
+
+export function useApp(): AppState {
+  return useSyncExternalStore(
+    fn => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    () => state
+  )
+}
+
+export function toast(message: string, tone: ToastItem['tone'] = 'info') {
+  const id = uid('t')
+  setState({ toasts: [...state.toasts.slice(-2), { id, message, tone }] })
+  setTimeout(() => {
+    setState({ toasts: state.toasts.filter(t => t.id !== id) })
+  }, 3400)
+}
+
+// ---------- Navigation, Thème & Scope multi-équipes ----------
+
+export function setTheme(theme: Theme) {
+  try {
+    localStorage.setItem('spr.theme', theme)
+  } catch {
+    /* ignore */
+  }
+  setState({ theme })
+}
+
+export function setTab(tab: TabId) {
+  setState({ tab })
+}
+
+export function setTeamScope(teamScope: TeamScope) {
+  setState({ teamScope })
+}
+
+export function openPlayerSheet(playerId: string | null) {
+  setState({ selectedPlayerId: playerId })
+}
+
+export function scopedPlayers(players: Player[], scope: TeamScope): Player[] {
+  const active = players.filter(p => !p.archived)
+  if (scope === 'all') return active
+  return active.filter(p => p.equipeIds.includes(scope))
+}
+
+// ---------- Synchronisation directe Supabase ----------
+
+export async function initSupabaseSync() {
+  if (!SUPABASE_ENABLED || !supabase) return
+  try {
+    setState({ syncStatus: 'syncing' })
+    const { data: userData } = await supabase.auth.getUser()
+    const email = userData.user?.email ?? null
+    setState({ authEmail: email })
+
+    await flushSupabaseQueue(msg => toast(msg, 'bad'))
+    const snap = await loadRemoteSnapshot()
+    if (snap && snap.players.length > 0) {
+      setState({
+        players: snap.players,
+        injuries: snap.injuries,
+        concussions: snap.concussions,
+        campaigns: snap.campaigns,
+        testResults: snap.testResults,
+        lineups: snap.lineups.length ? snap.lineups : buildInitialLineups(snap.players),
+        wellness: snap.wellness,
+        srpe: snap.srpe,
+        syncStatus: 'synced',
+        pendingSync: pendingSyncCount()
+      })
+    } else {
+      setState({ syncStatus: 'synced', pendingSync: pendingSyncCount() })
+    }
+  } catch (err) {
+    setState({ syncStatus: 'error', pendingSync: pendingSyncCount() })
+    toast(err instanceof Error ? `Supabase : ${err.message}` : 'Erreur de lecture Supabase', 'warn')
+  }
+}
+
+export async function syncSeedToSupabase() {
+  if (!SUPABASE_ENABLED || !supabase) {
+    toast('Configure VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY (.env) pour synchroniser Supabase.', 'info')
+    return
+  }
+  setState({ syncStatus: 'syncing' })
+  try {
+    const pRes = await supabase.from('spr_players').upsert(state.players.map(playerToRow))
+    if (pRes.error) throw pRes.error
+    const lRes = await supabase.from('spr_match_lineups').upsert(state.lineups.map(lineupToRow))
+    if (lRes.error) throw lRes.error
+    setState({ syncStatus: 'synced', pendingSync: pendingSyncCount() })
+    toast('Effectif et compos synchronisés directement dans Supabase.', 'ok')
+  } catch (err) {
+    setState({ syncStatus: 'error' })
+    toast(err instanceof Error ? `Supabase : ${err.message}` : 'Échec de synchronisation Supabase', 'bad')
+  }
+}
+
+// ---------- Mutations Joueurs & Import CSV Oval-e ----------
+
+export interface NewPlayerInput {
+  prenom: string
+  nom: string
+  genre: Genre
+  equipeIds: TeamId[]
+  poste: string
+  ligne: LigneRugby
+  dateNaissance: string | null
+  numeroLicence: string | null
+  nationaliteCode: string
+  nationaliteLibelle: string
+  tailleCm: number | null
+  poidsKg: number | null
+  provenance: string | null
+  recrue2026: boolean
+}
+
+export function addPlayerManual(input: NewPlayerInput) {
+  const equipeIds: TeamId[] = input.equipeIds.length ? input.equipeIds : [input.genre === 'F' ? 'team-f2f' : 'team-f3']
+  const slug = `${input.prenom}-${input.nom}`
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+  const player: Player = {
+    id: `plr-${slug}-${uid('p').slice(-4)}`,
+    nomComplet: `${input.prenom.trim()} ${input.nom.trim()}`,
+    prenom: input.prenom.trim(),
+    nom: input.nom.trim(),
+    genre: input.genre,
+    equipePrincipaleId: equipeIds[0],
+    equipeIds,
+    passerelle: equipeIds.length > 1,
+    poste: input.poste,
+    ligne: input.ligne,
+    roles: [],
+    recrue2026: input.recrue2026,
+    provenance: input.provenance?.trim() || null,
+    nationalite: {
+      codeDrapeau: input.nationaliteCode || 'FR',
+      libelle: input.nationaliteLibelle || 'France',
+      civileConfirmee: true,
+      aConfirmerOvale: !input.numeroLicence
+    },
+    dateNaissance: input.dateNaissance || null,
+    numeroLicence: input.numeroLicence?.trim() || null,
+    anthropometrie: {
+      tailleCm: input.tailleCm,
+      poidsKg: input.poidsKg
+    },
+    statutMedicalBase: 'Apte',
+    stats2026_2027: {
+      feuilles: 0,
+      essais: null,
+      transformations: null,
+      penalites: null,
+      points: null,
+      note: null
+    }
+  }
+
+  setState({ players: [...state.players, player] })
+  enqueueSupabase({ table: 'spr_players', action: 'upsert', payload: [playerToRow(player)] }, m => toast(m, 'bad'))
+  toast(`${player.nomComplet} ajouté à l’effectif.`, 'ok')
+}
+
+export function importOvaleRows(rows: OvalePreviewRow[]) {
+  const picked = rows.filter(r => r.selected)
+  if (!picked.length) return
+
+  const nextPlayers = [...state.players]
+  const changed: Player[] = []
+  let created = 0
+  let enriched = 0
+
+  for (const row of picked) {
+    if (row.existingMatch) {
+      const idx = nextPlayers.findIndex(p => p.id === row.existingMatch!.id)
+      if (idx >= 0) {
+        const prev = nextPlayers[idx]
+        const mergedTeams = [...new Set([...prev.equipeIds, ...row.equipeIds])] as TeamId[]
+        const updated: Player = {
+          ...prev,
+          equipeIds: mergedTeams,
+          passerelle: mergedTeams.length > 1,
+          dateNaissance: row.dateNaissance ?? prev.dateNaissance,
+          numeroLicence: row.numeroLicence ?? prev.numeroLicence,
+          nationalite: row.nationaliteLibelle
+            ? {
+                codeDrapeau: row.nationaliteCode,
+                libelle: row.nationaliteLibelle,
+                civileConfirmee: true,
+                aConfirmerOvale: false
+              }
+            : prev.nationalite,
+          anthropometrie: {
+            tailleCm: row.tailleCm ?? prev.anthropometrie.tailleCm,
+            poidsKg: row.poidsKg ?? prev.anthropometrie.poidsKg
+          }
+        }
+        nextPlayers[idx] = updated
+        changed.push(updated)
+        enriched++
+      }
+    } else {
+      const createdPlayer: Player = {
+        id: `plr-ovale-${uid('o')}`,
+        nomComplet: `${row.prenom} ${row.nom}`,
+        prenom: row.prenom,
+        nom: row.nom,
+        genre: row.genre,
+        equipePrincipaleId: row.equipeIds[0],
+        equipeIds: row.equipeIds,
+        passerelle: row.equipeIds.length > 1,
+        poste: row.poste,
+        ligne: row.ligne,
+        roles: [],
+        recrue2026: false,
+        provenance: 'Import CSV Oval-e',
+        nationalite: {
+          codeDrapeau: row.nationaliteCode,
+          libelle: row.nationaliteLibelle,
+          civileConfirmee: true,
+          aConfirmerOvale: false
+        },
+        dateNaissance: row.dateNaissance,
+        numeroLicence: row.numeroLicence,
+        anthropometrie: { tailleCm: row.tailleCm, poidsKg: row.poidsKg },
+        statutMedicalBase: 'Apte',
+        stats2026_2027: {
+          feuilles: null,
+          essais: null,
+          transformations: null,
+          penalites: null,
+          points: null,
+          note: null
+        }
+      }
+      nextPlayers.push(createdPlayer)
+      changed.push(createdPlayer)
+      created++
+    }
+  }
+
+  setState({ players: nextPlayers })
+  if (changed.length) {
+    enqueueSupabase({ table: 'spr_players', action: 'upsert', payload: changed.map(playerToRow) }, m => toast(m, 'bad'))
+  }
+  toast(
+    `Import Oval-e : ${created} ajouté(s), ${enriched} fiche(s) enrichie(s).`,
+    'ok'
+  )
+}
+
+export function updatePlayerBaseStatus(playerId: string, statutMedicalBase: StatutMedicalBase, motifStatut = '') {
+  const next = state.players.map(p =>
+    p.id === playerId ? { ...p, statutMedicalBase, motifStatut } : p
+  )
+  const target = next.find(p => p.id === playerId)
+  setState({ players: next })
+  if (target) {
+    enqueueSupabase({ table: 'spr_players', action: 'upsert', payload: [playerToRow(target)] }, m => toast(m, 'bad'))
+  }
+  toast(`Statut mis à jour : ${statutMedicalBase}`, 'ok')
+}
+
+export function togglePlayerTeam(playerId: string, teamId: TeamId) {
+  let updated: Player | null = null
+  const next = state.players.map(p => {
+    if (p.id !== playerId) return p
+    const exists = p.equipeIds.includes(teamId)
+    if (exists && p.equipeIds.length <= 1) return p
+    const equipeIds = exists ? p.equipeIds.filter(id => id !== teamId) : [...p.equipeIds, teamId]
+    updated = {
+      ...p,
+      equipeIds,
+      equipePrincipaleId: equipeIds[0],
+      passerelle: equipeIds.length > 1
+    }
+    return updated
+  })
+  setState({ players: next })
+  if (updated) {
+    enqueueSupabase({ table: 'spr_players', action: 'upsert', payload: [playerToRow(updated)] }, m => toast(m, 'bad'))
+    toast('Affectation d’équipe enregistrée.', 'ok')
+  }
+}
+
+// ---------- Mutations Médical : Blessures & Carton Bleu FFR ----------
+
+export function declareInjury(input: {
+  joueurId: string
+  tissu: string
+  zoneAnatomique: string
+  cote?: string
+  grade?: string
+  type: string
+  gravite: GraviteBlessure
+  contexte: ContexteBlessure
+  dateDebut: string
+  dateRetourEstimee: string | null
+  statut: StatutBlessure
+  note: string
+}) {
+  const rec: InjuryRecord = {
+    id: uid('inj'),
+    joueurId: input.joueurId,
+    tissu: input.tissu,
+    zoneAnatomique: input.zoneAnatomique,
+    cote: input.cote || undefined,
+    grade: input.grade || undefined,
+    type: input.type,
+    gravite: input.gravite,
+    contexte: input.contexte,
+    phase: input.statut === 'Reprise aménagée' ? 'Reprise' : 'Blessure',
+    dateDebut: input.dateDebut,
+    dateRetourEstimee: input.dateRetourEstimee,
+    statut: input.statut,
+    referentMedical: 'Dr Alain Verneau',
+    note: input.note,
+    isDemo: false,
+    closed: false
+  }
+  setState({ injuries: [rec, ...state.injuries] })
+  enqueueSupabase({ table: 'spr_injuries', action: 'upsert', payload: [injuryToRow(rec)] }, m => toast(m, 'bad'))
+  toast('Blessure enregistrée.', 'ok')
+}
+
+export function updateInjuryProgress(
+  injuryId: string,
+  patch: Partial<Pick<InjuryRecord, 'phase' | 'statut' | 'dateRetourEstimee' | 'note' | 'closed'>>
+) {
+  let updated: InjuryRecord | null = null
+  const next = state.injuries.map(i => {
+    if (i.id !== injuryId) return i
+    updated = { ...i, ...patch, closed: patch.closed ?? (patch.statut === 'Clôturée' || patch.phase === 'Clôturée') }
+    return updated
+  })
+  setState({ injuries: next })
+  if (updated) {
+    enqueueSupabase({ table: 'spr_injuries', action: 'upsert', payload: [injuryToRow(updated)] }, m => toast(m, 'bad'))
+    toast('Suivi blessure mis à jour.', 'ok')
+  }
+}
+
+export function declareConcussion(input: {
+  joueurId: string
+  dateIncident: string
+  trancheAge: TrancheAgeFFR
+  recidiveNumero: number
+  note: string
+}) {
+  const datesSeuils = computeConcussionThresholds(
+    input.dateIncident,
+    input.trancheAge,
+    input.recidiveNumero
+  )
+  const rec: ConcussionRecord = {
+    id: uid('cb'),
+    joueurId: input.joueurId,
+    dateIncident: input.dateIncident,
+    trancheAge: input.trancheAge,
+    recidiveNumero: input.recidiveNumero,
+    statut: 'En cours — Bloqué match',
+    palierActuel: 1,
+    datesSeuils,
+    paliersValides: [],
+    dernierPalierAt: new Date().toISOString(),
+    certificatMedicalRecu: false,
+    avisNeurologueRecu: false,
+    validationCommissionRegionale: false,
+    referentMedical: 'Dr Alain Verneau',
+    note: input.note,
+    isDemo: false,
+    closed: false
+  }
+  setState({ concussions: [rec, ...state.concussions] })
+  enqueueSupabase({ table: 'spr_concussions', action: 'upsert', payload: [concussionToRow(rec)] }, m => toast(m, 'bad'))
+  toast('Carton Bleu FFR déclaré · joueur bloqué match.', 'warn')
+}
+
+export function updateConcussion(
+  id: string,
+  patch: Partial<
+    Pick<
+      ConcussionRecord,
+      | 'palierActuel'
+      | 'paliersValides'
+      | 'certificatMedicalRecu'
+      | 'avisNeurologueRecu'
+      | 'validationCommissionRegionale'
+      | 'statut'
+      | 'note'
+      | 'closed'
+      | 'dernierPalierAt'
+    >
+  >
+) {
+  let updated: ConcussionRecord | null = null
+  const next = state.concussions.map(c => {
+    if (c.id !== id) return c
+    updated = { ...c, ...patch }
+    return updated
+  })
+  setState({ concussions: next })
+  if (updated) {
+    enqueueSupabase({ table: 'spr_concussions', action: 'upsert', payload: [concussionToRow(updated)] }, m => toast(m, 'bad'))
+    toast('Protocole Carton Bleu FFR mis à jour.', 'ok')
+  }
+}
+
+// ---------- Mutations Tests Physiques terrain (6 tests) ----------
+
+export function createTestCampaign(nom: string, date: string, equipeId: TeamId | null = null): TestCampaign {
+  const camp: TestCampaign = {
+    id: uid('camp'),
+    nom: nom.trim(),
+    date,
+    equipeId,
+    isDemo: false
+  }
+  setState({ campaigns: [camp, ...state.campaigns] })
+  enqueueSupabase({ table: 'spr_test_campaigns', action: 'upsert', payload: [campaignToRow(camp)] }, m => toast(m, 'bad'))
+  toast(`Campagne « ${camp.nom} » créée.`, 'ok')
+  return camp
+}
+
+export function upsertTestResult(input: {
+  campagneId: string
+  joueurId: string
+  date: string
+  broncoSec?: number | null
+  viftKmh?: number | null
+  yoyoDistM?: number | null
+  yoyoPalier?: string | null
+  t10mS?: number | null
+  t20mS?: number | null
+  t40mS?: number | null
+  t505GaucheS?: number | null
+  t505DroiteS?: number | null
+  broadJumpCm?: number | null
+}) {
+  const player = state.players.find(p => p.id === input.joueurId)
+  const existing = state.testResults.find(
+    r => r.campagneId === input.campagneId && r.joueurId === input.joueurId
+  )
+
+  const mas = calcBroncoMas(input.broncoSec)
+  const momentum = calcSprintMomentum(player?.anthropometrie.poidsKg, input.t10mS)
+  const asym505 = calcAsymetrie505(input.t505GaucheS, input.t505DroiteS)
+
+  const mesures: TestMesures = {
+    bronco1200:
+      input.broncoSec !== undefined
+        ? input.broncoSec
+          ? {
+              tempsSecondes: input.broncoSec,
+              tempsFormate: formatBronco(input.broncoSec),
+              masMsCalculee: mas?.ms ?? null,
+              masKmhCalculee: mas?.kmh ?? null
+            }
+          : null
+        : existing?.mesures.bronco1200 ?? null,
+    ift30_15:
+      input.viftKmh !== undefined
+        ? input.viftKmh
+          ? { viftKmh: input.viftKmh }
+          : null
+        : existing?.mesures.ift30_15 ?? null,
+    yoyoIr1:
+      input.yoyoDistM !== undefined || input.yoyoPalier !== undefined
+        ? input.yoyoDistM || input.yoyoPalier
+          ? { distanceM: input.yoyoDistM ?? null, palier: input.yoyoPalier ?? null }
+          : null
+        : existing?.mesures.yoyoIr1 ?? null,
+    sprints:
+      input.t10mS !== undefined || input.t20mS !== undefined || input.t40mS !== undefined
+        ? input.t10mS || input.t20mS || input.t40mS
+          ? {
+              t10mS: input.t10mS ?? null,
+              t20mS: input.t20mS ?? null,
+              t40mS: input.t40mS ?? null,
+              sprintMomentum10mKgMs: momentum
+            }
+          : null
+        : existing?.mesures.sprints ?? null,
+    test505:
+      input.t505GaucheS !== undefined || input.t505DroiteS !== undefined
+        ? input.t505GaucheS || input.t505DroiteS
+          ? {
+              gaucheS: input.t505GaucheS ?? null,
+              droiteS: input.t505DroiteS ?? null,
+              asymetriePct: asym505
+            }
+          : null
+        : existing?.mesures.test505 ?? null,
+    broadJump:
+      input.broadJumpCm !== undefined
+        ? input.broadJumpCm
+          ? { distanceCm: input.broadJumpCm }
+          : null
+        : existing?.mesures.broadJump ?? null
+  }
+
+  const record: TestResult = {
+    id: existing?.id ?? uid('res'),
+    campagneId: input.campagneId,
+    joueurId: input.joueurId,
+    date: input.date || todayIso(),
+    isDemo: false,
+    mesures
+  }
+
+  const next = existing
+    ? state.testResults.map(r => (r.id === existing.id ? record : r))
+    : [record, ...state.testResults]
+
+  setState({ testResults: next })
+  enqueueSupabase({ table: 'spr_test_results', action: 'upsert', payload: [testResultToRow(record)] }, m => toast(m, 'bad'))
+  toast(`Résultats tests enregistrés (${player?.nomComplet ?? 'athlète'}).`, 'ok')
+}
+
+// ---------- Mutations Feuille de match / Compo ----------
+
+export function saveMatchLineup(lineup: MatchLineup) {
+  const exists = state.lineups.some(l => l.id === lineup.id)
+  const next = exists
+    ? state.lineups.map(l => (l.id === lineup.id ? lineup : l))
+    : [lineup, ...state.lineups]
+  setState({ lineups: next })
+  enqueueSupabase({ table: 'spr_match_lineups', action: 'upsert', payload: [lineupToRow(lineup)] }, m => toast(m, 'bad'))
+  toast('Feuille de match enregistrée.', 'ok')
+}
+
+// ---------- Mutations Charge & Wellness (Hooper + sRPE direct Supabase) ----------
+
+export function recordWellness(input: {
+  joueurId: string
+  date: string
+  sommeil: number
+  fatigue: number
+  stress: number
+  courbatures: number
+  note?: string
+}) {
+  const total = input.sommeil + input.fatigue + input.stress + input.courbatures
+  const entry: WellnessEntry = {
+    id: uid('well'),
+    joueurId: input.joueurId,
+    date: input.date,
+    sommeil: input.sommeil,
+    fatigue: input.fatigue,
+    stress: input.stress,
+    courbatures: input.courbatures,
+    total,
+    note: input.note?.trim() || undefined,
+    isDemo: false
+  }
+  // Remplace une saisie existante du même joueur à la même date
+  const filtered = state.wellness.filter(
+    w => !(w.joueurId === entry.joueurId && w.date === entry.date)
+  )
+  setState({ wellness: [entry, ...filtered] })
+  enqueueSupabase({ table: 'spr_wellness_entries', action: 'upsert', payload: [wellnessToRow(entry)] }, m => toast(m, 'bad'))
+  toast(`Hooper enregistré (${total}/28).`, total >= 18 ? 'warn' : 'ok')
+}
+
+export function recordSrpe(input: {
+  joueurId: string
+  date: string
+  typeSeance: TypeSeanceSrpe
+  rpe: number
+  dureeMin: number
+  note?: string
+}) {
+  const chargeUA = Math.round(input.rpe * input.dureeMin)
+  const entry: SrpeEntry = {
+    id: uid('srpe'),
+    joueurId: input.joueurId,
+    date: input.date,
+    typeSeance: input.typeSeance,
+    rpe: input.rpe,
+    dureeMin: input.dureeMin,
+    chargeUA,
+    note: input.note?.trim() || undefined,
+    isDemo: false
+  }
+  setState({ srpe: [entry, ...state.srpe] })
+  enqueueSupabase({ table: 'spr_srpe_entries', action: 'upsert', payload: [srpeToRow(entry)] }, m => toast(m, 'bad'))
+  toast(`Séance enregistrée · ${chargeUA} UA.`, 'ok')
+}
