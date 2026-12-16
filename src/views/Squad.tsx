@@ -1,20 +1,26 @@
-// Onglet 2 : Effectif & fiches joueurs — Liste épurée façon RCA Suivi avec avatars + statuts
+// Onglet 2 : Effectif & fiches joueurs — Filtre many-to-many sur equipeIds, badges Passerelle (autre équipe),
+// Recrue 2026, Capitaine (#C8A96A), drapeau null-safe et statut médical synchronisé avec le Dashboard.
 
 import { useMemo, useState } from 'react'
 import AddPlayerModal from '../components/AddPlayerModal'
-import { Avatar, Icon, Seg, StatusPill } from '../components/ui'
+import { Avatar, FlagIcon, Icon, Seg, StatusPill } from '../components/ui'
 import { calcAge, nf, TEAM_SHORT } from '../constants'
 import { computePlayerLoad, effectiveStatusOf } from '../lib/calc'
 import { exportSquadCsv } from '../lib/csvOvale'
+import { isCaptainRole, passerelleOtherTeamsLabel } from '../lib/format'
 import { CATEGORIES_NON_CHARGEES } from '../lib/seed'
-import { openPlayerSheet, scopedPlayers, useApp } from '../store'
+import {
+  openPlayerSheet,
+  scopedPlayers,
+  setSquadStatutFilter,
+  useApp
+} from '../store'
 import type { LigneRugby, StatutEffectif } from '../types'
 
 export default function Squad() {
-  const { players, injuries, concussions, srpe, wellness, teamScope } = useApp()
+  const { players, injuries, concussions, srpe, wellness, teamScope, squadStatutFilter } = useApp()
   const [search, setSearch] = useState('')
   const [ligneFilter, setLigneFilter] = useState<'all' | LigneRugby>('all')
-  const [statutFilter, setStatutFilter] = useState<'all' | StatutEffectif>('all')
   const [onlyPasserelles, setOnlyPasserelles] = useState(false)
   const [addModal, setAddModal] = useState<'manual' | 'csv' | null>(null)
 
@@ -30,7 +36,7 @@ export default function Squad() {
       }))
       .filter(({ player, eff }) => {
         if (ligneFilter !== 'all' && player.ligne !== ligneFilter) return false
-        if (statutFilter !== 'all' && eff.statut !== statutFilter) return false
+        if (squadStatutFilter !== 'all' && eff.statut !== squadStatutFilter) return false
         if (onlyPasserelles && player.equipeIds.length <= 1) return false
         if (!q) return true
         return (
@@ -41,7 +47,7 @@ export default function Squad() {
         )
       })
       .sort((a, b) => a.player.nom.localeCompare(b.player.nom, 'fr'))
-  }, [scoped, injuries, concussions, srpe, wellness, search, ligneFilter, statutFilter, onlyPasserelles])
+  }, [scoped, injuries, concussions, srpe, wellness, search, ligneFilter, squadStatutFilter, onlyPasserelles])
 
   const passerellesCount = scoped.filter(p => p.equipeIds.length > 1).length
 
@@ -50,7 +56,12 @@ export default function Squad() {
       <div className="page-header">
         <div>
           <p className="eyebrow">Effectif 2026-2027 · {scoped.length} licenciés actifs</p>
-          <h1 className="page-title">Effectif</h1>
+          <h1 className="page-title">
+            Effectif{' '}
+            <span className="num muted" style={{ fontSize: 22 }}>
+              ({enriched.length})
+            </span>
+          </h1>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="btn sm ghost" onClick={() => exportSquadCsv(enriched.map(x => x.player))}>
@@ -68,13 +79,13 @@ export default function Squad() {
         </div>
       </div>
 
-      {/* Barre recherche + filtres épurés */}
+      {/* Barre recherche + filtres synchronisés avec le Dashboard */}
       <div className="stack" style={{ gap: 12 }}>
         <div className="search-box">
           <Icon name="search" size={17} />
           <input
             type="search"
-            placeholder="Chercher un joueur, un poste, une nationalité…"
+            placeholder="Chercher un joueur, un poste, une provenance…"
             aria-label="Chercher un joueur"
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -93,7 +104,7 @@ export default function Squad() {
             onChange={setLigneFilter}
             options={[
               { value: 'all', label: 'Tous', count: scoped.length },
-              { value: 'Avant', label: 'Avants', count: scoped.filter(p => p.ligne === 'Avant').length },
+              { value: 'Avant', label: 'Avant', count: scoped.filter(p => p.ligne === 'Avant').length },
               { value: 'Trois-quarts', label: 'Trois-quarts', count: scoped.filter(p => p.ligne === 'Trois-quarts').length }
             ]}
           />
@@ -108,11 +119,11 @@ export default function Squad() {
               Passerelles ({passerellesCount})
             </button>
             <select
-              aria-label="Filtrer par statut médical"
+              aria-label="Filtrer par statut médical effectif"
               className="select"
               style={{ width: 'auto', minHeight: 34, padding: '4px 12px', borderRadius: 999 }}
-              value={statutFilter}
-              onChange={e => setStatutFilter(e.target.value as 'all' | StatutEffectif)}
+              value={squadStatutFilter}
+              onChange={e => setSquadStatutFilter(e.target.value as 'all' | StatutEffectif)}
             >
               <option value="all">Tous statuts</option>
               <option value="Apte">Apte</option>
@@ -120,17 +131,27 @@ export default function Squad() {
               <option value="Indisponible">Indisponible</option>
               <option value="Carton Bleu FFR">Carton Bleu FFR</option>
             </select>
+            {squadStatutFilter !== 'all' && (
+              <button
+                type="button"
+                className="btn sm ghost"
+                onClick={() => setSquadStatutFilter('all')}
+              >
+                Réinitialiser statut
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Liste joueurs groupée façon RCA Suivi */}
+      {/* Liste joueurs groupée */}
       {enriched.length === 0 ? (
         <div className="empty-state">Aucun joueur ne correspond aux critères sélectionnés.</div>
       ) : (
         <div className="list-card">
           {enriched.map(({ player, eff, load }) => {
             const age = calcAge(player.dateNaissance)
+            const otherTeams = passerelleOtherTeamsLabel(player, teamScope)
             const gabarit = [
               player.anthropometrie.tailleCm ? `${player.anthropometrie.tailleCm} cm` : null,
               player.anthropometrie.poidsKg ? `${player.anthropometrie.poidsKg} kg` : null,
@@ -150,17 +171,26 @@ export default function Squad() {
                 <span className="li-main">
                   <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                     <b>{player.nomComplet}</b>
-                    <span className="pill muted num" style={{ fontSize: 10.5, padding: '1px 6px' }}>
-                      {player.nationalite.codeDrapeau}
-                    </span>
+                    {player.nationalite.codeDrapeau !== null && (
+                      <FlagIcon code={player.nationalite.codeDrapeau} />
+                    )}
                     {player.roles.map(r => (
-                      <span key={r} className="pill captain" style={{ fontSize: 10.5, padding: '1px 7px' }}>
+                      <span
+                        key={r}
+                        className={`pill ${isCaptainRole(r) ? 'captain' : 'muted'}`}
+                        style={{ fontSize: 10.5, padding: '1px 7px' }}
+                      >
                         {r}
                       </span>
                     ))}
+                    {player.recrue2026 && (
+                      <span className="pill muted" style={{ fontSize: 10.5, padding: '1px 7px' }}>
+                        Recrue 2026
+                      </span>
+                    )}
                     {player.equipeIds.length > 1 && (
                       <span className="pill blue" style={{ fontSize: 10.5, padding: '1px 7px' }}>
-                        Passerelle
+                        Passerelle · {otherTeams}
                       </span>
                     )}
                   </span>
@@ -171,7 +201,7 @@ export default function Squad() {
                   </span>
                 </span>
                 <span className="li-end">
-                  <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} />
+                  <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} badge={eff.badge} />
                   <Icon name="chevr" size={14} />
                 </span>
               </button>

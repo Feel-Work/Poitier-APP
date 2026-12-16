@@ -1,10 +1,43 @@
 // Météo Poitiers (Stade Paul-Rébeilleau — 46.5802° N, 0.3404° E)
 // Modèle Open-Meteo / Météo-France (AROME / ARPEGE) avec prévisions 4 jours + horaire
-// pour le panneau météo coulissant optionnel dans la barre latérale gauche (style RCA Suivi).
+// pour le panneau météo coulissant optionnel dans la barre latérale gauche.
 
 import { addDays, todayIso } from '../constants'
-import type { MeteoDay, MeteoHour, MeteoPoitiers, WeatherKind } from '../types'
+import type { EtatTerrainGazon, MeteoDay, MeteoHour, MeteoPoitiers, WeatherKind } from '../types'
 import { CLUB_INFO } from './seed'
+
+function evaluateGazonNaturel(
+  tempC: number,
+  pluieMm: number,
+  ventKmh: number,
+  rafalesKmh: number
+): { etatTerrain: EtatTerrainGazon; impactGazon: string } {
+  if (tempC <= 1) {
+    return {
+      etatTerrain: 'Gel / Vigilance',
+      impactGazon: 'Gazon naturel potentiellement gelé : vérifier l’état de surface avant mêlées et contacts.'
+    }
+  }
+  if (pluieMm >= 3) {
+    return {
+      etatTerrain: 'Humide / Lourd',
+      impactGazon: 'Terrain gras, ballon glissant : crampons vissés conseillés, attention aux appuis en mêlée.'
+    }
+  }
+  if (pluieMm > 0.2 || rafalesKmh >= 42 || ventKmh >= 28) {
+    return {
+      etatTerrain: 'Souple',
+      impactGazon:
+        rafalesKmh >= 40
+          ? `Rafales ${Math.round(rafalesKmh)} km/h : fort impact sur le jeu au pied et les lancers en touche.`
+          : 'Gazon naturel souple : légère humidité en surface, bonnes conditions d’appuis.'
+    }
+  }
+  return {
+    etatTerrain: 'Sec / Rapide',
+    impactGazon: 'Gazon naturel sec et rapide : conditions optimales pour le jeu de mouvement et les tests terrain.'
+  }
+}
 
 const CODES: [number[], string, WeatherKind][] = [
   [[0], 'Ciel dégagé', 'sun'],
@@ -135,6 +168,7 @@ export function fallbackMeteo(): MeteoPoitiers {
   })
 
   const curInfo = meteoInfo(presets[0].code)
+  const gazon = evaluateGazonNaturel(11, 0, 14, 26)
   return {
     source: 'fallback',
     fetchedAt: new Date().toISOString(),
@@ -147,6 +181,7 @@ export function fallbackMeteo(): MeteoPoitiers {
     codeMeteo: presets[0].code,
     kind: curInfo.kind,
     libelle: curInfo.libelle,
+    ...gazon,
     days
   }
 }
@@ -240,18 +275,25 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
       }
     })
 
+    const curTemp = Math.round(Number(cur.temperature_2m ?? 0))
+    const curPluie = Math.round(Number(cur.precipitation ?? 0) * 10) / 10
+    const curVent = Math.round(Number(cur.wind_speed_10m ?? 0))
+    const curRaf = Math.round(Number(cur.wind_gusts_10m ?? 0))
+    const gazon = evaluateGazonNaturel(curTemp, curPluie, curVent, curRaf)
+
     const result: MeteoPoitiers = {
       source: 'open-meteo',
       fetchedAt: new Date().toISOString(),
-      temperatureC: Math.round(Number(cur.temperature_2m ?? 0)),
+      temperatureC: curTemp,
       ressentiC: Math.round(Number(cur.apparent_temperature ?? cur.temperature_2m ?? 0)),
-      ventKmh: Math.round(Number(cur.wind_speed_10m ?? 0)),
-      rafalesKmh: Math.round(Number(cur.wind_gusts_10m ?? 0)),
-      pluieMm: Math.round(Number(cur.precipitation ?? 0) * 10) / 10,
+      ventKmh: curVent,
+      rafalesKmh: curRaf,
+      pluieMm: curPluie,
       humiditePct: Math.round(Number(cur.relative_humidity_2m ?? 0)),
       codeMeteo: curCode,
       kind: curInfo.kind,
       libelle: curInfo.libelle,
+      ...gazon,
       days
     }
 

@@ -1,8 +1,9 @@
-// Menu global « Je travaille sur… » façon RCA Suivi (HomeGroups.tsx) :
+// Menu global « Je travaille sur… » persistant :
 // Un grand sélecteur propre en haut de vue qui filtre tout le club ou l'une des 4 équipes actives (many-to-many).
 
 import { useEffect, useRef, useState } from 'react'
 import { effectiveStatusOf } from '../lib/calc'
+import { fmtRang } from '../lib/format'
 import { EQUIPES_SEED } from '../lib/seed'
 import { scopedPlayers, setTeamScope, useApp } from '../store'
 import type { TeamScope } from '../types'
@@ -59,7 +60,7 @@ export default function ScopeBar() {
     ...EQUIPES_SEED.map(eq => ({
       id: eq.id as TeamScope,
       label: eq.nomCourt,
-      sub: `${eq.competition} · ${eq.bilan.rang}e (${eq.bilan.points} pts)`
+      sub: `${eq.competition} · ${fmtRang(eq.bilan.rang, eq.genre === 'F')} (${eq.bilan.points} pts)`
     }))
   ]
 
@@ -122,6 +123,9 @@ export default function ScopeBar() {
               </button>
             )
           })}
+          <div className="hg-menu-foot">
+            Autres catégories prêtes via import CSV Oval-e
+          </div>
         </div>
       )}
     </div>

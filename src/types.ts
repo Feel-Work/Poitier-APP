@@ -29,7 +29,7 @@ export type TestId =
   | 'broad-jump'
 
 export interface Nationalite {
-  codeDrapeau: string
+  codeDrapeau: string | null
   libelle: string
   civileConfirmee: boolean
   aConfirmerOvale: boolean
@@ -139,6 +139,7 @@ export interface ConcussionDatesSeuils {
   sansContactMin: string
   contactMin: string
   retourMatchMin: string
+  retourMatchMax?: string | null
 }
 
 export interface ConcussionRecord {
@@ -335,6 +336,8 @@ export interface MeteoDay {
   hours: MeteoHour[]
 }
 
+export type EtatTerrainGazon = 'Sec / Rapide' | 'Souple' | 'Humide / Lourd' | 'Gel / Vigilance'
+
 export interface MeteoPoitiers {
   source: 'open-meteo' | 'fallback'
   fetchedAt: string
@@ -347,6 +350,8 @@ export interface MeteoPoitiers {
   codeMeteo: number
   kind: WeatherKind
   libelle: string
+  etatTerrain: EtatTerrainGazon
+  impactGazon: string
   days: MeteoDay[]
 }
 

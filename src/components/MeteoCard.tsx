@@ -1,4 +1,4 @@
-// Météo Poitiers (Stade Paul-Rébeilleau) façon RCA Suivi :
+// Météo Poitiers (Stade Paul-Rébeilleau) :
 // - Badge compact silhouette météo dynamique (soleil / nuage / pluie / orage / neige) + température dans l'en-tête gauche
 // - Panneau déroulant optionnel sur la barre latérale gauche (4 jours, verdict soirée, 6 métriques, défilement horaire)
 
@@ -84,7 +84,7 @@ export function WeatherGlyph({ kind, size = 18 }: { kind: WeatherKind; size?: nu
 }
 
 /**
- * Badge météo silhouette façon RCA Suivi (dans l'en-tête gauche) :
+ * Badge météo silhouette dynamique (dans l'en-tête gauche) :
  * - Soleil plein si beau temps
  * - Nuage plein avec température dedans si couvert / partiellement nuageux / brouillard
  * - Nuage + gouttes si pluie
@@ -174,7 +174,7 @@ export function WeatherTrigger({
 }
 
 /**
- * Panneau météo déroulant optionnel (reproduit fidèlement le tiroir gauche RCA Suivi
+ * Panneau météo déroulant optionnel (tiroir gauche SPR :
  * en noir & blanc SPR : 4 jours, verdict entraînement/match, 6 tuiles, prévisions horaires).
  */
 export function SidebarMeteoPanel({
@@ -258,10 +258,16 @@ export function SidebarMeteoPanel({
         ))}
       </div>
 
-      {/* Bandeau créneau terrain Stade Paul-Rébeilleau */}
+      {/* Bandeau créneau terrain Stade Paul-Rébeilleau (gazon naturel) */}
       <div className={`wx-slot tone-${day.soireeTone}`}>
-        <strong>{day.soireeTitre}</strong>
-        <span>{day.soireeCreneau} · Paul-Rébeilleau</span>
+        <div className="row-between" style={{ gap: 6 }}>
+          <strong>{day.soireeTitre}</strong>
+          <span className="pill muted" style={{ fontSize: 10.5, padding: '1px 7px' }}>
+            {meteo.etatTerrain}
+          </span>
+        </div>
+        <span>{day.soireeCreneau} · Paul-Rébeilleau (gazon naturel)</span>
+        <span style={{ opacity: 0.85, marginTop: 2 }}>{meteo.impactGazon}</span>
       </div>
 
       {/* 6 métriques clés (2×3) */}

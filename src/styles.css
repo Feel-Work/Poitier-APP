@@ -1,54 +1,55 @@
 /* Stade Poitevin Rugby (2026-2027) — Noir & Blanc sculpté
-   Architecture ergonomique inspirée de RCA Suivi + finition monochrome épurée (zéro bordure lourde).
+   Architecture ergonomique rugby + finition monochrome épurée (zéro bordure lourde).
    Typographie fidèle au blason 2021 « STADE POITEVIN RUGBY » : Marcellus + Philosopher Bold. */
 
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: #000000;
-  --side-bg: #0C0C0E;
-  --surface: #161618;
-  --surface-elevated: #212125;
-  --surface-hover: #29292F;
-  --sep: rgba(255, 255, 255, 0.09);
-  --sep-strong: rgba(255, 255, 255, 0.16);
-  --fill: rgba(255, 255, 255, 0.12);
-  --fill-2: rgba(255, 255, 255, 0.065);
+  --bg: #0B0C0E;
+  --side-bg: #0F1115;
+  --surface: #15171C;
+  --surface-elevated: #1E2129;
+  --surface-hover: #262A34;
+  --border: #2A2F3A;
+  --sep: rgba(248, 249, 250, 0.09);
+  --sep-strong: #2A2F3A;
+  --fill: rgba(248, 249, 250, 0.11);
+  --fill-2: rgba(248, 249, 250, 0.06);
 
   --text-primary: #F8F9FA;
-  --text-secondary: rgba(242, 244, 248, 0.64);
-  --text-muted: rgba(242, 244, 248, 0.40);
+  --text-secondary: #9CA3AF;
+  --text-muted: rgba(156, 163, 175, 0.65);
 
   --primary: #FFFFFF;
-  --primary-ink: #000000;
-  --silver: linear-gradient(180deg, #FFFFFF 0%, #D4D7DF 60%, #8E939E 100%);
+  --primary-ink: #0B0C0E;
+  --silver: linear-gradient(180deg, #FFFFFF 0%, #D4D7DF 60%, #9CA3AF 100%);
 
-  /* Micro-accent signature SPR (< 3 % de surface UI) */
+  /* Micro-accent signature SPR (< 5 % de surface UI) */
   --accent: #D9232E;
   --accent-hover: #B91C26;
   --accent-soft: rgba(217, 35, 46, 0.16);
 
-  --captain: #D4B77A;
-  --captain-soft: rgba(212, 183, 122, 0.14);
+  --captain: #C8A96A;
+  --captain-soft: rgba(200, 169, 106, 0.15);
 
-  --ok: #30D158;
-  --ok-ink: #34D399;
-  --ok-soft: rgba(48, 209, 88, 0.15);
+  --ok: #22C55E;
+  --ok-ink: #4ADE80;
+  --ok-soft: rgba(34, 197, 94, 0.15);
 
-  --warn: #FF9F0A;
+  --warn: #F59E0B;
   --warn-ink: #FBBF24;
-  --warn-soft: rgba(255, 159, 10, 0.15);
+  --warn-soft: rgba(245, 158, 11, 0.15);
 
-  --bad: #FF453A;
+  --bad: #EF4444;
   --bad-ink: #F87171;
-  --bad-soft: rgba(255, 69, 58, 0.15);
+  --bad-soft: rgba(239, 68, 68, 0.15);
 
-  --blue: #3B82F6;
+  --blue: #2563EB;
   --blue-ink: #60A5FA;
-  --blue-soft: rgba(59, 130, 246, 0.18);
+  --blue-soft: rgba(37, 99, 235, 0.18);
 
-  --glass: rgba(16, 16, 18, 0.80);
-  --backdrop: rgba(0, 0, 0, 0.58);
+  --glass: rgba(15, 17, 21, 0.84);
+  --backdrop: rgba(5, 6, 8, 0.64);
   --shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
 }
 
@@ -107,7 +108,7 @@
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --r: 14px;
   --r-lg: 20px;
-  --side-w: 274px;
+  --side-w: 292px;
 }
 
 *, *::before, *::after {
@@ -196,7 +197,78 @@ button:disabled {
   height: 38px;
   object-fit: contain;
   flex-shrink: 0;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+}
+
+/* Version inversée blanche du blason 2021 sur fond sombre dans la navigation */
+[data-theme="dark"] .brand-crest {
+  filter: invert(1) brightness(1.06);
+  mix-blend-mode: screen;
+}
+
+/* Filigrane discret (3.5 % d'opacité) du blason / La Grand'Goule */
+.hero-banner {
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-watermark {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 148px;
+  height: 168px;
+  object-fit: contain;
+  opacity: 0.038;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-theme="dark"] .hero-watermark {
+  filter: invert(1);
+  mix-blend-mode: screen;
+  opacity: 0.04;
+}
+
+.flag-svg {
+  border-radius: 2px;
+  box-shadow: 0 0 0 0.5px var(--sep-strong);
+  flex-shrink: 0;
+}
+
+.hg-menu-foot {
+  margin-top: 4px;
+  padding: 8px 12px 4px;
+  border-top: 0.5px solid var(--sep);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.app-footer {
+  margin-top: 12px;
+  padding: 16px 4px 6px;
+  border-top: 0.5px solid var(--sep);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.app-footer-btn {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-size: 12.5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--fill-2);
+  transition: background-color 140ms ease;
+}
+
+.app-footer-btn:hover {
+  background: var(--fill);
 }
 
 .brand-title {
@@ -341,17 +413,28 @@ button:disabled {
   .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 4px 12px;
+    gap: 8px;
+    padding: 0 2px 12px;
   }
 
   .sidebar-brand .brand-crest {
-    width: 38px;
-    height: 44px;
+    width: 34px;
+    height: 40px;
   }
 
   .sidebar-brand .brand-title {
-    font-size: 14.5px;
+    font-size: 13.5px;
+    letter-spacing: 0.05em;
+  }
+
+  .sidebar-brand .wx-shape svg {
+    width: 40px;
+    height: 30px;
+  }
+
+  .sidebar-brand .icon-btn {
+    width: 30px;
+    height: 30px;
   }
 
   .sidebar-nav {
@@ -434,7 +517,7 @@ button:disabled {
   }
 }
 
-/* ---------- Météo coulissante gauche façon RCA Suivi ---------- */
+/* ---------- Météo coulissante gauche ---------- */
 
 .wx-trigger {
   position: relative;
@@ -710,7 +793,7 @@ button:disabled {
   text-align: center;
 }
 
-/* ---------- Menu global « Je travaille sur… » façon RCA Suivi ---------- */
+/* ---------- Menu global « Je travaille sur… » ---------- */
 
 .hg-wrap {
   position: relative;
@@ -1116,7 +1199,7 @@ h3.card-title {
   color: var(--text-secondary);
 }
 
-/* ---------- Disponibilité interactive RCA Suivi ---------- */
+/* ---------- Disponibilité interactive ---------- */
 
 .dispo-grid {
   display: grid;
@@ -1162,7 +1245,7 @@ h3.card-title {
   color: var(--text-secondary);
 }
 
-/* ---------- Carrousel cartes joueurs RCA Suivi (.pcard) ---------- */
+/* ---------- Carrousel cartes joueurs (.pcard) ---------- */
 
 .carousel {
   display: flex;
@@ -1580,14 +1663,22 @@ button.li:hover {
 
 /* Segmented control glissant */
 .seg {
-  display: inline-grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, auto);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
   background: var(--surface);
   border-radius: 12px;
   padding: 3px;
   position: relative;
   max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.seg::-webkit-scrollbar {
+  display: none;
 }
 
 .seg-thumb {
@@ -1620,6 +1711,14 @@ button.li:hover {
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 559px) {
+  .seg-btn {
+    padding: 7px 11px;
+    font-size: 12.5px;
+  }
 }
 
 .seg-btn[aria-selected="true"] {
@@ -1659,7 +1758,7 @@ button.li:hover {
   font-weight: 600;
 }
 
-/* ---------- Fold repliable RCA Suivi ---------- */
+/* ---------- Fold repliable ---------- */
 
 details.fold {
   background: var(--surface);
@@ -1824,6 +1923,7 @@ table.data-table tr.row-highlight {
 .select,
 .textarea {
   width: 100%;
+  max-width: 100%;
   min-height: 42px;
   padding: 9px 13px;
   border-radius: 12px;
@@ -1831,6 +1931,10 @@ table.data-table tr.row-highlight {
   background: var(--surface-elevated);
   color: var(--text-primary);
   font-size: 14px;
+}
+
+.select {
+  text-overflow: ellipsis;
 }
 
 .input:focus,
@@ -1913,6 +2017,49 @@ table.data-table tr.row-highlight {
 .grtp-step.current {
   background: var(--blue-soft);
   box-shadow: inset 0 0 0 1.5px var(--blue);
+}
+
+.grtp-btn {
+  align-items: flex-start;
+  text-align: left;
+  transition: transform 140ms var(--ease), background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.grtp-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--sep-strong);
+}
+
+.grtp-btn.done:disabled {
+  opacity: 0.92;
+  cursor: default;
+}
+
+.grtp-btn.locked {
+  opacity: 0.56;
+}
+
+.grtp-box {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  border: 1.5px solid var(--text-secondary);
+  flex-shrink: 0;
+}
+
+/* Lignes bloquées médicalement sur la Feuille de match */
+table.data-table tr.row-blocked-bad {
+  background: var(--bad-soft);
+}
+
+table.data-table tr.row-blocked-blue {
+  background: var(--blue-soft);
+}
+
+.hooper-slider {
+  width: 100%;
+  accent-color: var(--primary);
+  cursor: pointer;
 }
 
 /* ---------- Sheet / Tiroir latéral PC & Feuille montante mobile ---------- */
@@ -2052,4 +2199,80 @@ table.data-table tr.row-highlight {
   background: var(--surface);
   color: var(--text-secondary);
   font-size: 13.5px;
+}
+
+/* ---------- Graphique ACWR & grille stats fiche joueur ---------- */
+
+.acwr-axis-row,
+.acwr-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .acwr-axis-row,
+  .acwr-row {
+    grid-template-columns: 138px minmax(0, 1fr) 42px;
+  }
+}
+
+.acwr-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acwr-axis {
+  position: relative;
+  height: 16px;
+}
+
+.acwr-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  line-height: 16px;
+}
+
+.acwr-tick.start {
+  transform: none;
+}
+
+.acwr-tick.end {
+  transform: translateX(-100%);
+}
+
+@media (max-width: 480px) {
+  .acwr-tick.hide-xs {
+    display: none;
+  }
+}
+
+.acwr-val {
+  text-align: right;
+  font-weight: 700;
+}
+
+.stats-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  text-align: center;
+}
+
+.stats-5-cell {
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 8px 2px;
+  min-width: 0;
+}
+
+.stats-5-lbl {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

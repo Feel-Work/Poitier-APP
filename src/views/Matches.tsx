@@ -1,7 +1,8 @@
-// Onglet 5 : Matchs & Classement — Calendrier F3 Poule 14, bilans des 4 équipes,
-// Classement officiel et Feuille de match / Compo (15+7 ou 10) dans la finition Noir & Blanc sculptée.
+// Onglet 5 : Matchs & Classement — Fédérale 3 Poule 14 (10 clubs, 4 zones 1–3 / 4–5 / 1–8 / 9–10,
+// 8 matchs retour, 10 résultats aller), bilans réels des 3 autres équipes (+ mention FFR / Oval-e),
+// et Feuille de match / Compo (15+7 en XV, 10 en X) avec blocage visuel automatique des joueurs Indisponibles ou Carton Bleu.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Icon, Seg, StatusPill } from '../components/ui'
 import {
   COMPO_SLOTS_X_TITULAIRES,
@@ -11,23 +12,38 @@ import {
   TEAM_SHORT
 } from '../constants'
 import { effectiveStatusOf } from '../lib/calc'
+import { fmtNull, fmtRang } from '../lib/format'
 import { exportLineupPdf } from '../lib/pdf'
 import { COMPETITION_F3, EQUIPES_SEED } from '../lib/seed'
-import { saveMatchLineup, scopedPlayers, useApp } from '../store'
-import type { LineupSlot, MatchLineup, TeamId } from '../types'
+import { openPlayerSheet, saveMatchLineup, scopedPlayers, useApp } from '../store'
+import type { Equipe, LineupSlot, MatchLineup, TeamId } from '../types'
 
 type SubTab = 'calendar' | 'standings' | 'lineup'
+
+const OVALE_SYNC_NOTICE = 'Calendrier détaillé et résultats à synchroniser via FFR / Oval-e'
 
 export default function Matches() {
   const { teamScope } = useApp()
   const [subTab, setSubTab] = useState<SubTab>('calendar')
   const [lineupTeam, setLineupTeam] = useState<TeamId>(teamScope === 'all' ? 'team-f3' : teamScope)
 
+  useEffect(() => {
+    if (teamScope !== 'all') {
+      setLineupTeam(teamScope)
+    }
+  }, [teamScope])
+
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="page-header">
         <div>
-          <p className="eyebrow">{COMPETITION_F3.nom}</p>
+          <p className="eyebrow">
+            {teamScope === 'all' || teamScope === 'team-f3'
+              ? COMPETITION_F3.nom
+              : `${EQUIPES_SEED.find(e => e.id === teamScope)?.competition ?? ''} · ${
+                  EQUIPES_SEED.find(e => e.id === teamScope)?.poule ?? ''
+                }`}
+          </p>
           <h1 className="page-title">Matchs & Classement</h1>
         </div>
         <Seg
@@ -36,7 +52,7 @@ export default function Matches() {
           onChange={setSubTab}
           options={[
             { value: 'calendar', label: 'Calendrier' },
-            { value: 'standings', label: 'Classement' },
+            { value: 'standings', label: 'Classement Poule 14' },
             { value: 'lineup', label: 'Feuille de match' }
           ]}
         />
@@ -56,136 +72,234 @@ export default function Matches() {
   )
 }
 
-function CalendarAndResults({ onOpenCompo }: { onOpenCompo: (teamId: TeamId) => void }) {
+function TeamBilanCard({
+  eq,
+  highlighted,
+  onOpenCompo
+}: {
+  eq: Equipe
+  highlighted?: boolean
+  onOpenCompo: (teamId: TeamId) => void
+}) {
   return (
-    <div className="stack" style={{ gap: 22 }}>
-      {/* Bilans des 4 équipes actives */}
-      <div className="grid-2">
-        {EQUIPES_SEED.map(eq => (
-          <div key={eq.id} className="card" style={{ padding: 18, gap: 10 }}>
-            <div className="row-between">
-              <div>
-                <h3 className="card-title">{eq.nomCourt}</h3>
-                <div className="small muted">
-                  {eq.competition} · {eq.poule}
-                </div>
-              </div>
-              <span className="pill ok num">
-                {eq.bilan.rang}e · {eq.bilan.points} pts
-              </span>
-            </div>
-            <div className="row-between small">
-              <span className="num muted">
-                {eq.bilan.joues}J · {eq.bilan.victoires}V–{eq.bilan.nuls}N–{eq.bilan.defaites}D
-                {eq.bilan.pointsMarques !== null ? ` · ${eq.bilan.pointsMarques}/${eq.bilan.pointsEncaisses}` : ''}
-              </span>
-              <button type="button" className="btn sm ghost" onClick={() => onOpenCompo(eq.id)}>
-                Compo {eq.formatCompo.titulaires}
-                {eq.formatCompo.finisseurs ? `+${eq.formatCompo.finisseurs}` : ''}
-              </button>
-            </div>
+    <div
+      className="card"
+      style={{
+        padding: 18,
+        gap: 10,
+        boxShadow: highlighted ? 'inset 0 0 0 1.5px var(--primary)' : undefined
+      }}
+    >
+      <div className="row-between">
+        <div>
+          <h3 className="card-title">{eq.nomCourt}</h3>
+          <div className="small muted">
+            {eq.competition} · {eq.poule} · Format {eq.format}
           </div>
-        ))}
+        </div>
+        <span className="pill ok num">
+          {fmtRang(eq.bilan.rang, eq.genre === 'F')} · {eq.bilan.points} pts
+        </span>
       </div>
 
-      {/* Phase Retour Fédérale 3 */}
-      <section className="sec">
-        <div className="sec-h">
-          <h2 className="sec-title">Phase Retour · Fédérale 3</h2>
-          <span className="cnt num">{COMPETITION_F3.calendrierPhaseRetour.length} matchs</span>
-          <button type="button" className="more" onClick={() => onOpenCompo('team-f3')}>
-            Ouvrir la compo ›
-          </button>
-        </div>
+      <div className="row-between small">
+        <span className="num muted">
+          {eq.bilan.joues}J · {eq.bilan.victoires}V–{eq.bilan.nuls}N–{eq.bilan.defaites}D · PM/PE{' '}
+          {fmtNull(eq.bilan.pointsMarques)}/{fmtNull(eq.bilan.pointsEncaisses)} · Diff{' '}
+          {eq.bilan.difference !== null
+            ? `${eq.bilan.difference > 0 ? '+' : ''}${eq.bilan.difference}`
+            : '—'}
+        </span>
+        <button type="button" className="btn sm ghost" onClick={() => onOpenCompo(eq.id)}>
+          Compo {eq.formatCompo.titulaires}
+          {eq.formatCompo.finisseurs ? `+${eq.formatCompo.finisseurs}` : ''}
+        </button>
+      </div>
 
-        <div className="list-card">
-          {COMPETITION_F3.calendrierPhaseRetour.map((m, idx) => {
-            const dt = new Date(`${m.date}T12:00:00`)
-            const mon = dt.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')
-            const day = m.date.slice(8, 10)
-            return (
-              <div key={m.id} className="li noava">
-                <span
-                  className="date-box"
-                  style={{
-                    width: 46,
-                    height: 48,
-                    borderRadius: 12,
-                    background: idx === 0 ? 'var(--primary)' : 'var(--surface-elevated)',
-                    color: idx === 0 ? 'var(--primary-ink)' : 'var(--text-primary)'
-                  }}
-                >
-                  <small>{mon}</small>
-                  <b style={{ fontSize: 21 }}>{day}</b>
-                </span>
-                <span className="li-main">
-                  <b>
-                    {m.lieu === 'Domicile' ? `SPR vs ${m.adversaire}` : `${m.adversaire} vs SPR`}
-                  </b>
-                  <span>
-                    {m.stade ?? 'Terrain adverse'} · {m.heureLocale ?? 'Horaire à confirmer'}
-                  </span>
-                </span>
-                <span className="li-end">
-                  <span className={`pill ${m.lieu === 'Domicile' ? 'ok' : 'muted'}`}>{m.lieu}</span>
-                  {idx === 0 && (
-                    <button type="button" className="btn sm primary" onClick={() => onOpenCompo('team-f3')}>
-                      Compo
-                    </button>
-                  )}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      </section>
+      {eq.bilan.note && <div className="small muted">{eq.bilan.note}</div>}
 
-      {/* Phase Aller Fédérale 3 */}
-      <section className="sec">
-        <div className="sec-h">
-          <h2 className="sec-title">Phase Aller · Résultats</h2>
-          <span className="cnt">6V–4D · 5V–0D à Rébeilleau</span>
+      {!eq.calendrierDisponible && (
+        <div className="info-banner" style={{ padding: '8px 11px', fontSize: 12 }}>
+          <Icon name="info" size={14} />
+          <span>{OVALE_SYNC_NOTICE}</span>
         </div>
+      )}
+    </div>
+  )
+}
 
-        <div className="list-card">
-          {COMPETITION_F3.resultatsPhaseAller.map(m => (
-            <div key={m.id} className="li noava">
-              <span className="li-main">
-                <b>{m.adversaire}</b>
-                <span>
-                  {m.lieu} {m.date ? `· ${fmtDateShort(m.date)}` : '· Phase aller'}
-                </span>
-              </span>
-              <span className="li-end">
-                <strong className="num" style={{ fontSize: 15 }}>
-                  {m.scoreSPR} – {m.scoreAdversaire}
-                </strong>
-                <span className={`pill ${m.issue === 'V' ? 'ok' : m.issue === 'D' ? 'bad' : 'warn'} num`}>
-                  {m.issue}
-                </span>
+function CalendarAndResults({ onOpenCompo }: { onOpenCompo: (teamId: TeamId) => void }) {
+  const { teamScope } = useApp()
+  const selectedNonF3 =
+    teamScope !== 'all' && teamScope !== 'team-f3'
+      ? EQUIPES_SEED.find(e => e.id === teamScope) ?? null
+      : null
+  const otherTeams = EQUIPES_SEED.filter(e => !e.calendrierDisponible)
+
+  return (
+    <div className="stack" style={{ gap: 22 }}>
+      {/* Si une des 3 autres équipes est sélectionnée : carte récapitulative dédiée en premier */}
+      {selectedNonF3 ? (
+        <section className="sec">
+          <div className="sec-h">
+            <h2 className="sec-title">{selectedNonF3.nom}</h2>
+            <span className="cnt num">Bilan au {selectedNonF3.bilan.dateReference}</span>
+          </div>
+          <TeamBilanCard eq={selectedNonF3} highlighted onOpenCompo={onOpenCompo} />
+        </section>
+      ) : (
+        <>
+          {/* Bilans réels des 3 autres équipes (calendrier non disponible) + Fédérale 3 */}
+          <section className="sec">
+            <div className="sec-h">
+              <h2 className="sec-title">Bilans des équipes actives</h2>
+              <span className="cnt">4 équipes SPR</span>
+            </div>
+            <div className="grid-2">
+              {EQUIPES_SEED.filter(eq => teamScope === 'all' || eq.id === teamScope).map(eq => (
+                <TeamBilanCard
+                  key={eq.id}
+                  eq={eq}
+                  highlighted={teamScope === eq.id}
+                  onOpenCompo={onOpenCompo}
+                />
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* Phase Retour Fédérale 3 (8 matchs) */}
+      {(teamScope === 'all' || teamScope === 'team-f3') && (
+        <>
+          <section className="sec">
+            <div className="sec-h">
+              <h2 className="sec-title">Phase Retour · Fédérale 3 Poule 14</h2>
+              <span className="cnt num">{COMPETITION_F3.calendrierPhaseRetour.length} matchs</span>
+              <button type="button" className="more" onClick={() => onOpenCompo('team-f3')}>
+                Ouvrir la compo ›
+              </button>
+            </div>
+
+            <div className="list-card">
+              {COMPETITION_F3.calendrierPhaseRetour.map((m, idx) => {
+                const dt = new Date(`${m.date}T12:00:00`)
+                const mon = dt.toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '')
+                const day = m.date.slice(8, 10)
+                return (
+                  <div key={m.id} className="li noava">
+                    <span
+                      className="date-box"
+                      style={{
+                        width: 46,
+                        height: 48,
+                        borderRadius: 12,
+                        background: idx === 0 ? 'var(--primary)' : 'var(--surface-elevated)',
+                        color: idx === 0 ? 'var(--primary-ink)' : 'var(--text-primary)'
+                      }}
+                    >
+                      <small>{mon}</small>
+                      <b style={{ fontSize: 21 }}>{day}</b>
+                    </span>
+                    <span className="li-main">
+                      <b>
+                        {m.lieu === 'Domicile' ? `SPR vs ${m.adversaire}` : `${m.adversaire} vs SPR`}
+                      </b>
+                      <span>
+                        {m.stade ?? '—'} · {m.heureLocale ?? '—'}
+                      </span>
+                    </span>
+                    <span className="li-end">
+                      <span className={`pill ${m.lieu === 'Domicile' ? 'ok' : 'muted'}`}>{m.lieu}</span>
+                      {idx === 0 && (
+                        <button type="button" className="btn sm primary" onClick={() => onOpenCompo('team-f3')}>
+                          Compo
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* Phase Aller Fédérale 3 (10 résultats, affiche « — » si date est null) */}
+          <section className="sec">
+            <div className="sec-h">
+              <h2 className="sec-title">Phase Aller · Fédérale 3 Poule 14</h2>
+              <span className="cnt num">
+                {COMPETITION_F3.resultatsPhaseAller.length} résultats · 6V–4D (5V–0D à Rébeilleau)
               </span>
             </div>
-          ))}
-        </div>
-      </section>
+
+            <div className="list-card">
+              {COMPETITION_F3.resultatsPhaseAller.map(m => (
+                <div key={m.id} className="li noava">
+                  <span className="li-main">
+                    <b>{m.adversaire}</b>
+                    <span className="num">
+                      {m.lieu} · Date : {m.date ? fmtDateShort(m.date) : '—'}
+                    </span>
+                  </span>
+                  <span className="li-end">
+                    <strong className="num" style={{ fontSize: 15 }}>
+                      {m.scoreSPR} – {m.scoreAdversaire}
+                    </strong>
+                    <span
+                      className={`pill ${m.issue === 'V' ? 'ok' : m.issue === 'D' ? 'bad' : 'warn'} num`}
+                    >
+                      {m.issue}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* Si teamScope === 'team-f3', rappelle discrètement les 3 autres équipes en bas */}
+      {teamScope === 'team-f3' && (
+        <section className="sec">
+          <div className="sec-h">
+            <h2 className="sec-title">Autres équipes SPR</h2>
+            <span className="cnt">{otherTeams.length} équipes</span>
+          </div>
+          <div className="grid-3 resp">
+            {otherTeams.map(eq => (
+              <TeamBilanCard key={eq.id} eq={eq} onOpenCompo={onOpenCompo} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
 
 function StandingsPoule14() {
-  const zoneForRank = (rang: number) => {
-    if (rang <= 3) return { label: '32es directs', tone: 'ok' as const }
-    if (rang <= 5) return { label: 'Barrages', tone: 'blue' as const }
-    if (rang >= 9) return { label: 'Relégation R1', tone: 'bad' as const }
-    return { label: 'Maintien / Promo Nat.', tone: 'muted' as const }
+  const zonesByRank = (rang: number) => {
+    return COMPETITION_F3.zonesReglementaires.filter(z => z.rangs.includes(rang))
   }
+
+  const toneForCode = (code: string): 'ok' | 'blue' | 'muted' | 'bad' => {
+    if (code === 'qualif_directe') return 'ok'
+    if (code === 'barrages') return 'blue'
+    if (code === 'relegation') return 'bad'
+    return 'muted'
+  }
+
+  const rangeLabel = (rangs: number[]) =>
+    rangs.length > 1 ? `${rangs[0]}–${rangs[rangs.length - 1]}` : String(rangs[0] ?? '')
 
   return (
     <div className="stack" style={{ gap: 14 }}>
-      <div className="row" style={{ flexWrap: 'wrap' }}>
-        <span className="pill ok">1–3 : 32es directs</span>
-        <span className="pill blue">4–5 : Barrages</span>
-        <span className="pill bad">9–10 : Relégation R1</span>
+      {/* Légende complète des 4 zones réglementaires (1–3 / 4–5 / 1–8 / 9–10) */}
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        {COMPETITION_F3.zonesReglementaires.map(z => (
+          <span key={z.code} className={`pill ${toneForCode(z.code)}`}>
+            {rangeLabel(z.rangs)} : {z.libelle}
+          </span>
+        ))}
       </div>
 
       <div className="table-wrap">
@@ -193,15 +307,15 @@ function StandingsPoule14() {
           <thead>
             <tr>
               <th style={{ width: 52 }}>Rang</th>
-              <th>Club</th>
+              <th>Club ({COMPETITION_F3.classementApresJ10.length})</th>
               <th style={{ textAlign: 'right' }}>Points</th>
               <th style={{ textAlign: 'right' }}>Diff.</th>
-              <th>Zone</th>
+              <th>Zones réglementaires</th>
             </tr>
           </thead>
           <tbody>
             {COMPETITION_F3.classementApresJ10.map(row => {
-              const zone = zoneForRank(row.rang)
+              const rowZones = zonesByRank(row.rang)
               return (
                 <tr key={row.club} className={row.estClubCourant ? 'row-highlight' : undefined}>
                   <td className="num" style={{ fontWeight: 700 }}>
@@ -222,7 +336,13 @@ function StandingsPoule14() {
                     {row.difference !== null ? `${row.difference > 0 ? '+' : ''}${row.difference}` : '—'}
                   </td>
                   <td>
-                    <span className={`pill ${zone.tone}`}>{zone.label}</span>
+                    <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                      {rowZones.map(z => (
+                        <span key={z.code} className={`pill ${toneForCode(z.code)}`} style={{ fontSize: 11.5 }}>
+                          {z.libelle}
+                        </span>
+                      ))}
+                    </div>
                   </td>
                 </tr>
               )
@@ -248,7 +368,6 @@ function LineupBuilder({
     [players, teamId]
   )
   const byId = useMemo(() => new Map(players.map(p => [p.id, p])), [players])
-  const existing = lineups.find(l => l.equipeId === teamId)
 
   const makeBlankLineup = (tId: TeamId): MatchLineup => {
     const eq = EQUIPES_SEED.find(e => e.id === tId) ?? EQUIPES_SEED[0]
@@ -277,13 +396,25 @@ function LineupBuilder({
     }
   }
 
-  const [draft, setDraft] = useState<MatchLineup>(() => existing ?? makeBlankLineup(teamId))
+  const [draft, setDraft] = useState<MatchLineup>(
+    () => lineups.find(l => l.equipeId === teamId) ?? makeBlankLineup(teamId)
+  )
+
+  useEffect(() => {
+    const found = lineups.find(l => l.equipeId === teamId)
+    setDraft(found ?? makeBlankLineup(teamId))
+  }, [teamId, lineups])
 
   const switchTeam = (nextTeam: TeamId) => {
     onChangeTeam(nextTeam)
-    const found = lineups.find(l => l.equipeId === nextTeam)
-    setDraft(found ?? makeBlankLineup(nextTeam))
   }
+
+  // Joueurs automatiquement bloqués sur ce périmètre (Indisponible ou Carton Bleu FFR)
+  const blockedInTeam = useMemo(() => {
+    return teamPool
+      .map(p => ({ player: p, eff: effectiveStatusOf(p, injuries, concussions) }))
+      .filter(x => x.eff.statut === 'Indisponible' || x.eff.statut === 'Carton Bleu FFR')
+  }, [teamPool, injuries, concussions])
 
   const allSlots = [...draft.titulaires, ...draft.finisseurs]
   const assignedIds = allSlots.map(s => s.joueurId).filter((id): id is string => !!id)
@@ -308,6 +439,15 @@ function LineupBuilder({
     }))
   }
 
+  const removeAllBlockedFromDraft = () => {
+    const blockedIds = new Set(medicalAlerts.map(a => a.player.id))
+    setDraft(cur => ({
+      ...cur,
+      titulaires: cur.titulaires.map(s => (s.joueurId && blockedIds.has(s.joueurId) ? { ...s, joueurId: null } : s)),
+      finisseurs: cur.finisseurs.map(s => (s.joueurId && blockedIds.has(s.joueurId) ? { ...s, joueurId: null } : s))
+    }))
+  }
+
   const setMinutes = (joueurId: string, mins: number) => {
     setDraft(cur => ({
       ...cur,
@@ -319,7 +459,9 @@ function LineupBuilder({
     <section className="sec">
       <div className="sec-h">
         <h2 className="sec-title">{title}</h2>
-        <span className="cnt num">{slots.filter(s => s.joueurId).length}/{slots.length}</span>
+        <span className="cnt num">
+          {slots.filter(s => s.joueurId).length}/{slots.length}
+        </span>
       </div>
       <div className="table-wrap">
         <table className="data-table">
@@ -336,6 +478,7 @@ function LineupBuilder({
             {slots.map(slot => {
               const p = slot.joueurId ? byId.get(slot.joueurId) : undefined
               const eff = p ? effectiveStatusOf(p, injuries, concussions) : null
+              const isBlocked = eff?.statut === 'Carton Bleu FFR' || eff?.statut === 'Indisponible'
               const isDup = !!(slot.joueurId && duplicates.includes(slot.joueurId))
               const mins = slot.joueurId ? draft.tempsDeJeu[slot.joueurId] ?? 0 : 0
 
@@ -343,8 +486,10 @@ function LineupBuilder({
                 <tr
                   key={slot.numero}
                   className={
-                    eff?.statut === 'Carton Bleu FFR' || eff?.statut === 'Indisponible'
-                      ? 'row-highlight'
+                    eff?.statut === 'Carton Bleu FFR'
+                      ? 'row-blocked-blue'
+                      : eff?.statut === 'Indisponible'
+                      ? 'row-blocked-bad'
                       : undefined
                   }
                 >
@@ -353,23 +498,45 @@ function LineupBuilder({
                   </td>
                   <td className="small muted">{slot.poste}</td>
                   <td>
-                    <select
-                      className="select"
-                      style={{ minHeight: 36, padding: '5px 10px' }}
-                      value={slot.joueurId ?? ''}
-                      onChange={e => updateSlot(kind, slot.numero, e.target.value || null)}
-                    >
-                      <option value="">— Choisir —</option>
-                      {teamPool.map(cand => {
-                        const st = effectiveStatusOf(cand, injuries, concussions)
-                        return (
-                          <option key={cand.id} value={cand.id}>
-                            {cand.nomComplet} ({cand.poste})
-                            {st.statut !== 'Apte' ? ` [${st.statut}]` : ''}
-                          </option>
-                        )
-                      })}
-                    </select>
+                    <div className="row" style={{ gap: 8 }}>
+                      <select
+                        className="select"
+                        style={{ minHeight: 36, padding: '5px 10px' }}
+                        value={slot.joueurId ?? ''}
+                        onChange={e => updateSlot(kind, slot.numero, e.target.value || null)}
+                      >
+                        <option value="">— Choisir —</option>
+                        {teamPool.map(cand => {
+                          const st = effectiveStatusOf(cand, injuries, concussions)
+                          const candBlocked =
+                            st.statut === 'Indisponible' || st.statut === 'Carton Bleu FFR'
+                          return (
+                            <option
+                              key={cand.id}
+                              value={cand.id}
+                              disabled={candBlocked && cand.id !== slot.joueurId}
+                            >
+                              {cand.nomComplet} ({cand.poste})
+                              {candBlocked
+                                ? ` [BLOQUÉ — ${st.statut}]`
+                                : st.statut !== 'Apte'
+                                ? ` [${st.statut}]`
+                                : ''}
+                            </option>
+                          )
+                        })}
+                      </select>
+                      {isBlocked && (
+                        <button
+                          type="button"
+                          className="btn sm danger"
+                          onClick={() => updateSlot(kind, slot.numero, null)}
+                          title="Retirer ce joueur bloqué de la feuille de match"
+                        >
+                          Retirer
+                        </button>
+                      )}
+                    </div>
                     {isDup && (
                       <div className="small" style={{ color: 'var(--bad-ink)', marginTop: 2 }}>
                         Doublon sur la feuille
@@ -377,7 +544,19 @@ function LineupBuilder({
                     )}
                   </td>
                   <td>
-                    {eff ? <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} /> : <span className="small muted">—</span>}
+                    {eff ? (
+                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                        {isBlocked && (
+                          <span className={`pill ${eff.statut === 'Carton Bleu FFR' ? 'blue' : 'bad'}`}>
+                            <Icon name="lock" size={11} />
+                            BLOQUÉ
+                          </span>
+                        )}
+                        <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} badge={eff.badge} />
+                      </div>
+                    ) : (
+                      <span className="small muted">—</span>
+                    )}
                   </td>
                   <td className="td-num">
                     {slot.joueurId ? (
@@ -448,9 +627,15 @@ function LineupBuilder({
             <button
               type="button"
               className="btn sm primary"
+              disabled={medicalAlerts.length > 0}
+              title={
+                medicalAlerts.length > 0
+                  ? 'Retirez les joueurs Indisponibles ou sous Carton Bleu avant d’enregistrer'
+                  : 'Enregistrer la feuille de match'
+              }
               onClick={() => saveMatchLineup(draft)}
             >
-              <Icon name="check" size={15} />
+              {medicalAlerts.length > 0 ? <Icon name="lock" size={15} /> : <Icon name="check" size={15} />}
               Enregistrer
             </button>
           </div>
@@ -492,22 +677,63 @@ function LineupBuilder({
 
         <div className="row-between small muted num">
           <span>
-            Assignés : <strong>{assignedIds.length}</strong> / {allSlots.length} ({team.format})
+            Format {team.format} ({team.formatCompo.titulaires}
+            {team.formatCompo.finisseurs ? `+${team.formatCompo.finisseurs}` : ''}) · Assignés :{' '}
+            <strong>{assignedIds.length}</strong> / {allSlots.length}
           </span>
           {duplicates.length > 0 && (
             <span className="pill bad">{duplicates.length} doublon(s)</span>
           )}
         </div>
 
+        {/* Blocage visuel automatique si un joueur assigné est Indisponible ou sous Carton Bleu */}
         {medicalAlerts.length > 0 && (
-          <div className="info-banner" style={{ background: 'var(--bad-soft)', color: 'var(--bad-ink)' }}>
-            <Icon name="alert" size={16} />
-            <span>
-              <strong>Contrôle médical :</strong>{' '}
-              {medicalAlerts
-                .map(a => `${a.player.nomComplet} (${a.eff.statut}${a.eff.isDemoStatus ? ' Démo' : ''})`)
-                .join(', ')}
-            </span>
+          <div
+            className="info-banner row-between"
+            role="alert"
+            style={{ background: 'var(--bad-soft)', color: 'var(--bad-ink)', alignItems: 'center' }}
+          >
+            <div className="row" style={{ gap: 10 }}>
+              <Icon name="lock" size={16} />
+              <span>
+                <strong>Blocage médical feuille de match :</strong>{' '}
+                {medicalAlerts
+                  .map(a => `${a.player.nomComplet} (${a.eff.statut}${a.eff.isDemoStatus ? ' · Démo' : ''})`)
+                  .join(', ')}{' '}
+                — retirez ces joueurs pour valider la compo.
+              </span>
+            </div>
+            <button type="button" className="btn sm danger" onClick={removeAllBlockedFromDraft}>
+              Retirer ({medicalAlerts.length})
+            </button>
+          </div>
+        )}
+
+        {/* Récapitulatif permanent des joueurs verrouillés médicalement dans cette équipe */}
+        {blockedInTeam.length > 0 && (
+          <div className="card-elev stack" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: 8 }}>
+              <Icon name="lock" size={14} />
+              <strong className="small">
+                Joueurs verrouillés automatiquement ({blockedInTeam.length}) — sélection bloquée sur la feuille
+              </strong>
+            </div>
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              {blockedInTeam.map(({ player, eff }) => (
+                <button
+                  key={player.id}
+                  type="button"
+                  className={`pill ${eff.statut === 'Carton Bleu FFR' ? 'blue' : 'bad'}`}
+                  onClick={() => openPlayerSheet(player.id)}
+                  title="Voir la fiche joueur"
+                >
+                  <Icon name="lock" size={11} />
+                  <span>{player.nomComplet}</span>
+                  <span>· {eff.statut === 'Carton Bleu FFR' ? 'Carton Bleu' : 'Indisponible'}</span>
+                  {eff.isDemoStatus && <span className="pill-demo">{eff.badge || 'DÉMO'}</span>}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </section>

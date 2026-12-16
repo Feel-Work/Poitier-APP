@@ -8,6 +8,8 @@ import {
   calcAsymetrie505,
   calcBroncoMas,
   calcSprintMomentum,
+  canLiftConcussionLock,
+  canValidateGrtpPalier,
   computeConcussionThresholds,
   formatBronco
 } from './lib/calc'
@@ -49,6 +51,7 @@ import type {
   Player,
   SrpeEntry,
   StatutBlessure,
+  StatutEffectif,
   StatutMedicalBase,
   TabId,
   TeamId,
@@ -67,7 +70,10 @@ export interface AppState {
   theme: Theme
   tab: TabId
   teamScope: TeamScope
+  squadStatutFilter: 'all' | StatutEffectif
   selectedPlayerId: string | null
+  clubInfoOpen: boolean
+  meteoOpen: boolean
   supabaseLive: boolean
   syncStatus: 'demo' | 'idle' | 'syncing' | 'synced' | 'error'
   authEmail: string | null
@@ -93,13 +99,34 @@ function readInitialTheme(): Theme {
   return 'dark'
 }
 
+function readInitialScope(): TeamScope {
+  try {
+    const saved = localStorage.getItem('spr.teamScope')
+    if (
+      saved === 'all' ||
+      saved === 'team-f3' ||
+      saved === 'team-exb' ||
+      saved === 'team-f2f' ||
+      saved === 'team-fregx'
+    ) {
+      return saved
+    }
+  } catch {
+    /* ignore */
+  }
+  return 'all'
+}
+
 const demoLoad = buildDemoWellnessAndSrpe()
 
 let state: AppState = {
   theme: readInitialTheme(),
   tab: 'dashboard',
-  teamScope: 'all',
+  teamScope: readInitialScope(),
+  squadStatutFilter: 'all',
   selectedPlayerId: null,
+  clubInfoOpen: false,
+  meteoOpen: false,
   supabaseLive: SUPABASE_ENABLED,
   syncStatus: SUPABASE_ENABLED ? 'idle' : 'demo',
   authEmail: null,
@@ -160,7 +187,28 @@ export function setTab(tab: TabId) {
 }
 
 export function setTeamScope(teamScope: TeamScope) {
+  try {
+    localStorage.setItem('spr.teamScope', teamScope)
+  } catch {
+    /* ignore */
+  }
   setState({ teamScope })
+}
+
+export function setSquadStatutFilter(squadStatutFilter: 'all' | StatutEffectif) {
+  setState({ squadStatutFilter })
+}
+
+export function goToSquadWithStatus(statut: 'all' | StatutEffectif) {
+  setState({ tab: 'squad', squadStatutFilter: statut })
+}
+
+export function setClubInfoOpen(clubInfoOpen: boolean) {
+  setState({ clubInfoOpen })
+}
+
+export function setMeteoOpen(meteoOpen: boolean) {
+  setState({ meteoOpen })
 }
 
 export function openPlayerSheet(playerId: string | null) {
@@ -430,6 +478,7 @@ export function declareInjury(input: {
   dateDebut: string
   dateRetourEstimee: string | null
   statut: StatutBlessure
+  referentMedical?: string
   note: string
 }) {
   const rec: InjuryRecord = {
@@ -446,7 +495,7 @@ export function declareInjury(input: {
     dateDebut: input.dateDebut,
     dateRetourEstimee: input.dateRetourEstimee,
     statut: input.statut,
-    referentMedical: 'Dr Alain Verneau',
+    referentMedical: input.referentMedical?.trim() || 'Dr Alain Verneau',
     note: input.note,
     isDemo: false,
     closed: false
@@ -456,21 +505,55 @@ export function declareInjury(input: {
   toast('Blessure enregistrée.', 'ok')
 }
 
-export function updateInjuryProgress(
+export function updateInjury(
   injuryId: string,
-  patch: Partial<Pick<InjuryRecord, 'phase' | 'statut' | 'dateRetourEstimee' | 'note' | 'closed'>>
+  patch: Partial<
+    Pick<
+      InjuryRecord,
+      | 'tissu'
+      | 'zoneAnatomique'
+      | 'cote'
+      | 'grade'
+      | 'type'
+      | 'gravite'
+      | 'contexte'
+      | 'phase'
+      | 'dateDebut'
+      | 'dateRetourEstimee'
+      | 'statut'
+      | 'referentMedical'
+      | 'note'
+      | 'closed'
+    >
+  >
 ) {
   let updated: InjuryRecord | null = null
   const next = state.injuries.map(i => {
     if (i.id !== injuryId) return i
-    updated = { ...i, ...patch, closed: patch.closed ?? (patch.statut === 'Clôturée' || patch.phase === 'Clôturée') }
+    const nextStatut = patch.statut ?? i.statut
+    const nextPhase = patch.phase ?? i.phase
+    const nextClosed = patch.closed ?? (nextStatut === 'Clôturée' || nextPhase === 'Clôturée')
+    updated = {
+      ...i,
+      ...patch,
+      statut: nextClosed ? 'Clôturée' : nextStatut,
+      phase: nextClosed ? 'Clôturée' : nextPhase,
+      closed: nextClosed
+    }
     return updated
   })
   setState({ injuries: next })
   if (updated) {
     enqueueSupabase({ table: 'spr_injuries', action: 'upsert', payload: [injuryToRow(updated)] }, m => toast(m, 'bad'))
-    toast('Suivi blessure mis à jour.', 'ok')
+    toast('Dossier blessure mis à jour.', 'ok')
   }
+}
+
+export function updateInjuryProgress(
+  injuryId: string,
+  patch: Partial<Pick<InjuryRecord, 'phase' | 'statut' | 'dateRetourEstimee' | 'note' | 'closed'>>
+) {
+  updateInjury(injuryId, patch)
 }
 
 export function declareConcussion(input: {
@@ -491,7 +574,7 @@ export function declareConcussion(input: {
     dateIncident: input.dateIncident,
     trancheAge: input.trancheAge,
     recidiveNumero: input.recidiveNumero,
-    statut: 'En cours — Bloqué match',
+    statut: 'Indisponible — Carton Bleu',
     palierActuel: 1,
     datesSeuils,
     paliersValides: [],
@@ -506,7 +589,77 @@ export function declareConcussion(input: {
   }
   setState({ concussions: [rec, ...state.concussions] })
   enqueueSupabase({ table: 'spr_concussions', action: 'upsert', payload: [concussionToRow(rec)] }, m => toast(m, 'bad'))
-  toast('Carton Bleu FFR déclaré · joueur bloqué match.', 'warn')
+  toast('Carton Bleu FFR déclaré · verrouillé Indisponible — Carton Bleu.', 'warn')
+}
+
+export function toggleConcussionPalier(id: string, palier: number, refDate = todayIso()): boolean {
+  const current = state.concussions.find(c => c.id === id)
+  if (!current || current.closed) return false
+
+  const alreadyDone = current.paliersValides.includes(palier)
+  if (alreadyDone) {
+    // Permet uniquement de décocher le dernier palier validé (cohérence séquentielle)
+    const maxDone = Math.max(...current.paliersValides)
+    if (palier !== maxDone) {
+      toast(`Décochez d’abord le palier P${maxDone}.`, 'warn')
+      return false
+    }
+    const nextValides = current.paliersValides.filter(p => p !== palier)
+    const nextPalier = palier
+    updateConcussion(id, {
+      paliersValides: nextValides,
+      palierActuel: nextPalier,
+      dernierPalierAt: new Date().toISOString()
+    })
+    return true
+  }
+
+  const check = canValidateGrtpPalier(current, palier, refDate)
+  if (!check.allowed) {
+    toast(check.reason ?? 'Palier verrouillé par le protocole FFR.', 'warn')
+    return false
+  }
+
+  const nextValides = [...new Set([...current.paliersValides, palier])].sort((a, b) => a - b)
+  const nextPalier = Math.min(6, palier + 1)
+  updateConcussion(id, {
+    paliersValides: nextValides,
+    palierActuel: nextPalier,
+    dernierPalierAt: new Date().toISOString()
+  })
+  return true
+}
+
+export function liftConcussionLock(id: string, refDate = todayIso()): boolean {
+  const current = state.concussions.find(c => c.id === id)
+  if (!current || current.closed) return false
+
+  const check = canLiftConcussionLock(current, refDate)
+  if (!check.canLift) {
+    toast(`Blocage maintenu : ${check.blockers[0]}`, 'bad')
+    return false
+  }
+
+  const nextValides = [1, 2, 3, 4, 5, 6]
+  let updated: ConcussionRecord | null = null
+  const next = state.concussions.map(c => {
+    if (c.id !== id) return c
+    updated = {
+      ...c,
+      paliersValides: nextValides,
+      palierActuel: 6,
+      statut: 'Validé FFR — Apte',
+      closed: true,
+      dernierPalierAt: new Date().toISOString()
+    }
+    return updated
+  })
+  setState({ concussions: next })
+  if (updated) {
+    enqueueSupabase({ table: 'spr_concussions', action: 'upsert', payload: [concussionToRow(updated)] }, m => toast(m, 'bad'))
+    toast('Blocage Carton Bleu levé · joueur de nouveau Apte.', 'ok')
+  }
+  return true
 }
 
 export function updateConcussion(
@@ -521,7 +674,6 @@ export function updateConcussion(
       | 'validationCommissionRegionale'
       | 'statut'
       | 'note'
-      | 'closed'
       | 'dernierPalierAt'
     >
   >
@@ -575,9 +727,17 @@ export function upsertTestResult(input: {
     r => r.campagneId === input.campagneId && r.joueurId === input.joueurId
   )
 
+  const nextT10 = input.t10mS !== undefined ? input.t10mS : existing?.mesures.sprints?.t10mS ?? null
+  const nextT20 = input.t20mS !== undefined ? input.t20mS : existing?.mesures.sprints?.t20mS ?? null
+  const nextT40 = input.t40mS !== undefined ? input.t40mS : existing?.mesures.sprints?.t40mS ?? null
+  const nextG505 = input.t505GaucheS !== undefined ? input.t505GaucheS : existing?.mesures.test505?.gaucheS ?? null
+  const nextD505 = input.t505DroiteS !== undefined ? input.t505DroiteS : existing?.mesures.test505?.droiteS ?? null
+  const nextYoyoM = input.yoyoDistM !== undefined ? input.yoyoDistM : existing?.mesures.yoyoIr1?.distanceM ?? null
+  const nextYoyoPal = input.yoyoPalier !== undefined ? input.yoyoPalier : existing?.mesures.yoyoIr1?.palier ?? null
+
   const mas = calcBroncoMas(input.broncoSec)
-  const momentum = calcSprintMomentum(player?.anthropometrie.poidsKg, input.t10mS)
-  const asym505 = calcAsymetrie505(input.t505GaucheS, input.t505DroiteS)
+  const momentum = calcSprintMomentum(player?.anthropometrie.poidsKg, nextT10)
+  const asym505 = calcAsymetrie505(nextG505, nextD505)
 
   const mesures: TestMesures = {
     bronco1200:
@@ -599,27 +759,27 @@ export function upsertTestResult(input: {
         : existing?.mesures.ift30_15 ?? null,
     yoyoIr1:
       input.yoyoDistM !== undefined || input.yoyoPalier !== undefined
-        ? input.yoyoDistM || input.yoyoPalier
-          ? { distanceM: input.yoyoDistM ?? null, palier: input.yoyoPalier ?? null }
+        ? nextYoyoM || nextYoyoPal
+          ? { distanceM: nextYoyoM, palier: nextYoyoPal }
           : null
         : existing?.mesures.yoyoIr1 ?? null,
     sprints:
       input.t10mS !== undefined || input.t20mS !== undefined || input.t40mS !== undefined
-        ? input.t10mS || input.t20mS || input.t40mS
+        ? nextT10 || nextT20 || nextT40
           ? {
-              t10mS: input.t10mS ?? null,
-              t20mS: input.t20mS ?? null,
-              t40mS: input.t40mS ?? null,
+              t10mS: nextT10,
+              t20mS: nextT20,
+              t40mS: nextT40,
               sprintMomentum10mKgMs: momentum
             }
           : null
         : existing?.mesures.sprints ?? null,
     test505:
       input.t505GaucheS !== undefined || input.t505DroiteS !== undefined
-        ? input.t505GaucheS || input.t505DroiteS
+        ? nextG505 || nextD505
           ? {
-              gaucheS: input.t505GaucheS ?? null,
-              droiteS: input.t505DroiteS ?? null,
+              gaucheS: nextG505,
+              droiteS: nextD505,
               asymetriePct: asym505
             }
           : null

@@ -1,38 +1,44 @@
-// Onglet 1 : Tableau de bord — Ergonomie RCA Suivi (Disponibilité cliquable, carrousel Où en sont-ils,
-// Alertes repliables) + finition Noir & Blanc sculptée. La météo est désormais optionnelle à gauche !
+// Onglet 1 : Tableau de bord par équipe — En-tête filigrane La Grand'Goule, accès météo gazon naturel,
+// synthèse sportive réelle, 4 compteurs de disponibilité cliquables → Effectif pré-filtré,
+// alertes conditionnelles, carrousel Où en sont-ils et carte Prochain match.
 
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
+import logoCrest from '../assets/logo-spr-2021.webp'
+import { WeatherGlyph } from '../components/MeteoCard'
 import { Avatar, DemoBadge, DemoWarningBanner, Fold, Icon, Ring, StatusPill } from '../components/ui'
-import { fmtDateShort, nf, PHASES_BLESSURE, TEAM_SHORT } from '../constants'
+import { fmtDateShort, nf, PHASES_BLESSURE } from '../constants'
 import { computePlayerLoad, effectiveStatusOf } from '../lib/calc'
+import { fmtNull, fmtRang } from '../lib/format'
 import {
   CATEGORIES_NON_CHARGEES,
+  CLUB_INFO,
   COMPETITION_F3,
   EQUIPES_SEED,
-  META_INFO,
-  STAFF_SEED
+  META_INFO
 } from '../lib/seed'
 import {
+  goToSquadWithStatus,
   openPlayerSheet,
   scopedPlayers,
+  setMeteoOpen,
   setTab,
   setTeamScope,
   useApp
 } from '../store'
-import type { StatutEffectif } from '../types'
+import type { MeteoPoitiers, StatutEffectif } from '../types'
 
 const DISPO_DEFS: { key: StatutEffectif; label: string; color: string }[] = [
   { key: 'Apte', label: 'Aptes', color: 'var(--ok)' },
-  { key: 'Reprise aménagée', label: 'Aménagés', color: 'var(--warn)' },
-  { key: 'Indisponible', label: 'Indispos', color: 'var(--bad)' },
+  { key: 'Reprise aménagée', label: 'Reprise aménagée', color: 'var(--warn)' },
+  { key: 'Indisponible', label: 'Indisponibles', color: 'var(--bad)' },
   { key: 'Carton Bleu FFR', label: 'Carton Bleu', color: 'var(--blue)' }
 ]
 
-export default function Dashboard() {
-  const { players, injuries, concussions, testResults, srpe, wellness, teamScope } = useApp()
-  const [openDispo, setOpenDispo] = useState<StatutEffectif | null>(null)
+export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
+  const { players, injuries, concussions, testResults, srpe, wellness, teamScope, meteoOpen } = useApp()
   const carRef = useRef<HTMLDivElement>(null)
 
+  const activeTeam = teamScope === 'all' ? null : EQUIPES_SEED.find(e => e.id === teamScope) ?? null
   const scoped = scopedPlayers(players, teamScope)
   const scopedIds = new Set(scoped.map(p => p.id))
   const playerById = new Map(players.map(p => [p.id, p]))
@@ -52,7 +58,7 @@ export default function Dashboard() {
     i => !i.closed && i.statut !== 'Clôturée' && scopedIds.has(i.joueurId)
   )
   const activeConcussions = concussions.filter(
-    c => !c.closed && !c.validationCommissionRegionale && scopedIds.has(c.joueurId)
+    c => !c.closed && scopedIds.has(c.joueurId)
   )
 
   const loadList = scoped.map(player => ({
@@ -62,6 +68,9 @@ export default function Dashboard() {
   const hooperAnswered = loadList.filter(x => x.load.dernierHooper).length
   const srpeTracked = loadList.filter(x => x.load.nbSeances28j > 0).length
   const testedUnique = new Set(testResults.filter(r => scopedIds.has(r.joueurId)).map(r => r.joueurId)).size
+  const hooperHasDemo = loadList.some(x => x.load.dernierHooper?.isDemo)
+  const srpeHasDemo = loadList.some(x => x.load.nbSeances28j > 0 && x.load.isDemo)
+  const testsHasDemo = testResults.some(r => scopedIds.has(r.joueurId) && r.isDemo)
   const loadAlerts = loadList.filter(
     x => x.load.hooperEval?.isAlert || x.load.zone === 'sur_risque' || x.load.zone === 'sous_charge'
   )
@@ -70,16 +79,9 @@ export default function Dashboard() {
   const nextDate = new Date(`${nextMatchF3.date}T12:00:00`)
   const nextDow = nextDate.toLocaleDateString('fr-FR', { weekday: 'short' }).replace('.', '')
   const nextDay = nextMatchF3.date.slice(8, 10)
-  const todayLabel = new Date().toLocaleDateString('fr-FR', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long'
-  })
 
   const slideCarousel = (dir: -1 | 1) => {
-    const el = carRef.current
-    if (!el) return
-    el.scrollBy({ left: dir * 320, behavior: 'smooth' })
+    carRef.current?.scrollBy({ left: dir * 320, behavior: 'smooth' })
   }
 
   const totalAlerts = activeConcussions.length + activeInjuries.length + loadAlerts.length
@@ -91,53 +93,124 @@ export default function Dashboard() {
     .filter(Boolean)
     .join(' · ')
 
-  const openedDispoList = openDispo ? countBy(openDispo) : []
-
   return (
-    <div className="stack" style={{ gap: 24 }}>
-      {/* En-tête éditorial sobre */}
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">
-            {todayLabel} · Saison {META_INFO.saison}
-          </p>
-          <h1 className="page-title">Tableau de bord</h1>
+    <div className="stack" style={{ gap: 22 }}>
+      {/* En-tête équipe + compétition/poule + filigrane très discret (3.8 %) de La Grand'Goule */}
+      <section className="card hero-banner" style={{ gap: 12 }}>
+        <img src={logoCrest} alt="" aria-hidden="true" className="hero-watermark" />
+        <div className="page-header" style={{ position: 'relative', zIndex: 1 }}>
+          <div>
+            <p className="eyebrow">
+              {activeTeam
+                ? `${activeTeam.competition} · ${activeTeam.poule} · Format ${activeTeam.format}`
+                : `${CLUB_INFO.nom} · 4 équipes actives · Saison ${META_INFO.saison}`}
+            </p>
+            <h1 className="page-title">
+              {activeTeam ? activeTeam.nom : 'Tableau de bord'}
+            </h1>
+          </div>
+
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            {/* Accès rapide météo gazon naturel Stade Paul-Rébeilleau → déplie le tiroir gauche */}
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => setMeteoOpen(!meteoOpen)}
+              title="Ouvrir le panneau météo Poitiers dans la barre gauche"
+            >
+              <WeatherGlyph kind={meteo.kind} size={15} />
+              <span className="num">{Math.round(meteo.temperatureC)}°C</span>
+              <span className="muted">· {meteo.etatTerrain}</span>
+            </button>
+            <button type="button" className="btn sm primary" onClick={() => setTab('matches')}>
+              <Icon name="trophy" size={15} />
+              Feuille de match
+            </button>
+          </div>
         </div>
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button type="button" className="btn sm ghost" onClick={() => setTab('medical')}>
-            <Icon name="medical" size={15} />
-            Médical
-          </button>
-          <button type="button" className="btn sm primary" onClick={() => setTab('matches')}>
-            <Icon name="trophy" size={15} />
-            Feuille de match
-          </button>
-        </div>
-      </div>
+
+        {/* Synthèse sportive réelle si une équipe est sélectionnée */}
+        {activeTeam && (
+          <div className="form-grid cols-3" style={{ position: 'relative', zIndex: 1 }}>
+            <div className="card-elev">
+              <div className="small muted">Classement ({activeTeam.bilan.dateReference})</div>
+              <div className="kpi-value" style={{ fontSize: 24, marginTop: 2 }}>
+                {fmtRang(activeTeam.bilan.rang, activeTeam.genre === 'F')} · {activeTeam.bilan.points} pts
+              </div>
+              <div className="small muted num">
+                {activeTeam.bilan.joues}J · {activeTeam.bilan.victoires}V–{activeTeam.bilan.nuls}N–{activeTeam.bilan.defaites}D
+              </div>
+            </div>
+
+            <div className="card-elev">
+              <div className="small muted">Points marqués / encaissés</div>
+              <div className="kpi-value" style={{ fontSize: 24, marginTop: 2 }}>
+                {fmtNull(activeTeam.bilan.pointsMarques)} / {fmtNull(activeTeam.bilan.pointsEncaisses)}
+              </div>
+              <div className="small muted num">
+                Différence :{' '}
+                {activeTeam.bilan.difference !== null
+                  ? `${activeTeam.bilan.difference > 0 ? '+' : ''}${activeTeam.bilan.difference}`
+                  : '—'}
+              </div>
+            </div>
+
+            <div className="card-elev">
+              <div className="small muted">Domicile / Extérieur & Repère</div>
+              <div style={{ fontWeight: 600, marginTop: 3 }} className="num">
+                {activeTeam.bilan.bilanDomicile
+                  ? `Dom. ${activeTeam.bilan.bilanDomicile} · Ext. ${fmtNull(activeTeam.bilan.bilanExterieur)}`
+                  : `${activeTeam.niveau}`}
+              </div>
+              <div className="small muted">{fmtNull(activeTeam.bilan.note)}</div>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Grille 2 colonnes ergonomique */}
       <div className="d-grid">
-        {/* Colonne gauche : Prochain match + Disponibilité Hero + Alertes */}
+        {/* Colonne gauche : Prochain match + Disponibilité Hero + Alertes actives conditionnelles */}
         <div className="d-col">
-          {/* Prochain match */}
-          <button type="button" className="card tap" onClick={() => setTab('matches')}>
-            <div className="next-match">
-              <span className="date-box">
-                <small>{nextDow}</small>
-                <b>{nextDay}</b>
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p className="eyebrow">Prochain match · Fédérale 3 Poule 14</p>
-                <h3 className="card-title" style={{ marginTop: 2 }}>
-                  Stade Poitevin vs {nextMatchF3.adversaire}
-                </h3>
-                <div className="small muted">
-                  {nextMatchF3.stade ?? nextMatchF3.lieu} · {nextMatchF3.heureLocale ?? '15:15'} · 5V–0D à domicile
+          {/* Carte Prochain match (vraie date pour F3, sinon bilan réel + mention FFR / Oval-e) */}
+          {!activeTeam || activeTeam.calendrierDisponible ? (
+            <button type="button" className="card tap" onClick={() => setTab('matches')}>
+              <div className="next-match">
+                <span className="date-box">
+                  <small>{nextDow}</small>
+                  <b>{nextDay}</b>
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p className="eyebrow">Prochain match · {COMPETITION_F3.nom}</p>
+                  <h3 className="card-title" style={{ marginTop: 2 }}>
+                    Stade Poitevin vs {nextMatchF3.adversaire}
+                  </h3>
+                  <div className="small muted">
+                    {fmtDateShort(nextMatchF3.date)} · {nextMatchF3.heureLocale ?? 'Horaire à confirmer'} ·{' '}
+                    {nextMatchF3.stade ?? nextMatchF3.lieu}
+                  </div>
                 </div>
+                <Icon name="chevr" size={16} />
               </div>
-              <Icon name="chevr" size={16} />
-            </div>
-          </button>
+            </button>
+          ) : (
+            <section className="card">
+              <div className="row-between">
+                <div>
+                  <p className="eyebrow">Prochain match · {activeTeam.nomCourt}</p>
+                  <h3 className="card-title">Calendrier à synchroniser via FFR / Oval-e</h3>
+                </div>
+                <span className="pill ok num">
+                  {fmtRang(activeTeam.bilan.rang, activeTeam.genre === 'F')} · {activeTeam.bilan.points} pts
+                </span>
+              </div>
+              <div className="small muted num">
+                Dernier bilan réel ({activeTeam.bilan.dateReference}) : {activeTeam.bilan.joues}J ·{' '}
+                {activeTeam.bilan.victoires}V–{activeTeam.bilan.nuls}N–{activeTeam.bilan.defaites}D
+                {activeTeam.bilan.note ? ` · ${activeTeam.bilan.note}` : ''}
+              </div>
+            </section>
+          )}
 
           {/* Hero Disponibilité sculpté */}
           <section className="card" aria-label="Disponibilité de l’effectif">
@@ -162,26 +235,24 @@ export default function Dashboard() {
             <ul className="legend">
               <li><i style={{ background: 'var(--ok)' }} />Aptes <b className="num">{aptes.length}</b></li>
               <li><i style={{ background: 'var(--warn)' }} />Aménagés <b className="num">{amenages.length}</b></li>
-              <li><i style={{ background: 'var(--bad)' }} />Blessés <b className="num">{indispos.length}</b></li>
+              <li><i style={{ background: 'var(--bad)' }} />Indispos <b className="num">{indispos.length}</b></li>
               <li><i style={{ background: 'var(--blue)' }} />Carton Bleu <b className="num">{cartonsBleus.length}</b></li>
             </ul>
 
-            <button type="button" className="btn primary full" onClick={() => setTab('matches')}>
-              <Icon name="trophy" size={17} />
-              Préparer la feuille de match
+            <button type="button" className="btn primary full" onClick={() => goToSquadWithStatus('all')}>
+              <Icon name="users" size={17} />
+              Ouvrir l’effectif ({scoped.length})
             </button>
           </section>
 
-          {/* Alertes repliables façon RCA Suivi */}
-          <Fold
-            title="À surveiller"
-            count={totalAlerts}
-            preview={alertPreview || 'Aucun signal actif'}
-            defaultOpen={totalAlerts > 0}
-          >
-            {totalAlerts === 0 ? (
-              <div className="small muted">Aucun signal médical ou charge actif sur ce périmètre.</div>
-            ) : (
+          {/* Encart d'alertes actives UNIQUEMENT s'il y a au moins un cas dans l'équipe */}
+          {totalAlerts > 0 && (
+            <Fold
+              title="Alertes actives"
+              count={totalAlerts}
+              preview={alertPreview}
+              defaultOpen
+            >
               <div className="list-card" style={{ background: 'var(--surface-elevated)' }}>
                 {activeConcussions.map(cb => {
                   const p = playerById.get(cb.joueurId)
@@ -191,10 +262,12 @@ export default function Dashboard() {
                       <Avatar player={p} statut="Carton Bleu FFR" />
                       <span className="li-main">
                         <b>{p.nomComplet}</b>
-                        <span>Carton Bleu FFR · Palier {cb.palierActuel}/6 · retour min. {fmtDateShort(cb.datesSeuils.retourMatchMin)}</span>
+                        <span>
+                          Carton Bleu FFR · Palier {cb.palierActuel}/6 · retour min. {fmtDateShort(cb.datesSeuils.retourMatchMin)}
+                        </span>
                       </span>
                       <span className="li-end">
-                        {cb.isDemo && <DemoBadge />}
+                        {cb.isDemo && <DemoBadge label={cb.badge || 'SIMULATION DÉMO'} />}
                         <span className="pill blue">P{cb.palierActuel}/6</span>
                         <Icon name="chevr" size={14} />
                       </span>
@@ -211,10 +284,12 @@ export default function Dashboard() {
                       <Avatar player={p} statut={st} />
                       <span className="li-main">
                         <b>{p.nomComplet}</b>
-                        <span>{inj.zoneAnatomique} · {inj.type} · retour est. {fmtDateShort(inj.dateRetourEstimee)}</span>
+                        <span>
+                          {inj.zoneAnatomique} · {inj.type} · retour est. {fmtDateShort(inj.dateRetourEstimee)}
+                        </span>
                       </span>
                       <span className="li-end">
-                        {inj.isDemo && <DemoBadge />}
+                        {inj.isDemo && <DemoBadge label={inj.badge || 'DONNÉE DÉMO'} />}
                         <span className={`pill ${st === 'Reprise aménagée' ? 'warn' : 'bad'}`}>{inj.phase}</span>
                         <Icon name="chevr" size={14} />
                       </span>
@@ -234,7 +309,7 @@ export default function Dashboard() {
                       </span>
                     </span>
                     <span className="li-end">
-                      {load.isDemo && <DemoBadge />}
+                      {load.isDemo && <DemoBadge label="DONNÉE DÉMO" />}
                       <span className={`pill ${load.hooperEval?.isAlert || load.zone === 'sur_risque' ? 'bad' : 'warn'}`}>
                         Charge
                       </span>
@@ -243,18 +318,20 @@ export default function Dashboard() {
                   </button>
                 ))}
               </div>
-            )}
-          </Fold>
+            </Fold>
+          )}
         </div>
 
-        {/* Colonne droite : 3 anneaux + Disponibilité interactive + Carrousel Où en sont-ils */}
+        {/* Colonne droite : 3 anneaux + 4 compteurs disponibilité cliquables → Effectif + Carrousel Où en sont-ils */}
         <div className="d-col">
-          {/* 3 anneaux de suivi (sans GPS) */}
           <div className="grid-3">
             <button type="button" className="card tap" style={{ padding: 14, gap: 10 }} onClick={() => setTab('load')}>
-              <Ring value={hooperAnswered / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--primary)">
-                <span className="num">{hooperAnswered}</span>
-              </Ring>
+              <div className="row-between" style={{ width: '100%', alignItems: 'flex-start' }}>
+                <Ring value={hooperAnswered / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--primary)">
+                  <span className="num">{hooperAnswered}</span>
+                </Ring>
+                {hooperHasDemo && <DemoBadge label="DÉMO" />}
+              </div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>Bien-être</div>
                 <div className="small muted num">{hooperAnswered}/{scoped.length} Hooper</div>
@@ -262,9 +339,12 @@ export default function Dashboard() {
             </button>
 
             <button type="button" className="card tap" style={{ padding: 14, gap: 10 }} onClick={() => setTab('load')}>
-              <Ring value={srpeTracked / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--ok)">
-                <span className="num">{srpeTracked}</span>
-              </Ring>
+              <div className="row-between" style={{ width: '100%', alignItems: 'flex-start' }}>
+                <Ring value={srpeTracked / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--ok)">
+                  <span className="num">{srpeTracked}</span>
+                </Ring>
+                {srpeHasDemo && <DemoBadge label="DÉMO" />}
+              </div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>Charge sRPE</div>
                 <div className="small muted num">{srpeTracked} suivis</div>
@@ -272,9 +352,12 @@ export default function Dashboard() {
             </button>
 
             <button type="button" className="card tap" style={{ padding: 14, gap: 10 }} onClick={() => setTab('tests')}>
-              <Ring value={testedUnique / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--blue)">
-                <span className="num">{testedUnique}</span>
-              </Ring>
+              <div className="row-between" style={{ width: '100%', alignItems: 'flex-start' }}>
+                <Ring value={testedUnique / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--blue)">
+                  <span className="num">{testedUnique}</span>
+                </Ring>
+                {testsHasDemo && <DemoBadge label="DÉMO" />}
+              </div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>Tests terrain</div>
                 <div className="small muted num">6 tests SPR</div>
@@ -282,27 +365,27 @@ export default function Dashboard() {
             </button>
           </div>
 
-          {/* Disponibilité interactive cliquable (signature RCA Suivi) */}
+          {/* 4 compteurs de disponibilité cliquables → ouvrent l'Effectif pré-filtré sur ce statut */}
           <section className="sec">
             <div className="sec-h">
               <h2 className="sec-title">Disponibilité</h2>
               <span className="cnt num">{scoped.length} joueurs</span>
-              <span className="more">Cliquer un statut</span>
+              <button type="button" className="more" onClick={() => goToSquadWithStatus('all')}>
+                Ouvrir Effectif ›
+              </button>
             </div>
 
             <div className="dispo-grid">
               {DISPO_DEFS.map(d => {
                 const n = countBy(d.key).length
-                const active = openDispo === d.key
                 return (
                   <button
                     key={d.key}
                     type="button"
-                    className={`dispo-tile${active ? ' on' : ''}`}
+                    className="dispo-tile"
                     style={{ ['--c' as string]: d.color }}
-                    disabled={n === 0}
-                    aria-expanded={active}
-                    onClick={() => setOpenDispo(cur => (cur === d.key ? null : d.key))}
+                    onClick={() => goToSquadWithStatus(d.key)}
+                    title={`Voir les joueurs « ${d.label} » dans l'Effectif`}
                   >
                     <b className="num" style={{ color: n > 0 ? d.color : 'var(--text-muted)' }}>
                       {n}
@@ -312,46 +395,9 @@ export default function Dashboard() {
                 )
               })}
             </div>
-
-            {openDispo && openedDispoList.length > 0 && (
-              <div className="list-card">
-                <div className="li noava" style={{ minHeight: 42, paddingBlock: 8 }}>
-                  <span className="small muted" style={{ fontWeight: 600, textTransform: 'uppercase' }}>
-                    {openDispo} ({openedDispoList.length})
-                  </span>
-                  <button
-                    type="button"
-                    className="small muted"
-                    style={{ marginLeft: 'auto' }}
-                    onClick={() => setOpenDispo(null)}
-                  >
-                    Fermer
-                  </button>
-                </div>
-                {openedDispoList.slice(0, 12).map(({ player, eff }) => (
-                  <button key={player.id} type="button" className="li" onClick={() => openPlayerSheet(player.id)}>
-                    <Avatar player={player} statut={eff.statut} size="sm" />
-                    <span className="li-main">
-                      <b>{player.nomComplet}</b>
-                      <span>{eff.motif || `${player.poste} · ${player.equipeIds.map(id => TEAM_SHORT[id]).join(' / ')}`}</span>
-                    </span>
-                    <span className="li-end">
-                      {eff.isDemoStatus && <DemoBadge />}
-                      <Icon name="chevr" size={14} />
-                    </span>
-                  </button>
-                ))}
-                {openedDispoList.length > 12 && (
-                  <button type="button" className="li noava" onClick={() => setTab('squad')}>
-                    <span className="small muted">Voir les {openedDispoList.length} joueurs dans l’Effectif</span>
-                    <Icon name="chevr" size={14} />
-                  </button>
-                )}
-              </div>
-            )}
           </section>
 
-          {/* Carrousel « Où en sont-ils » façon RCA Suivi */}
+          {/* Carrousel « Où en sont-ils » */}
           <section className="sec">
             <div className="sec-h">
               <h2 className="sec-title">Où en sont-ils</h2>
@@ -383,7 +429,7 @@ export default function Dashboard() {
                           <div className="pcard-nm">{p.nomComplet}</div>
                           <div className="small muted">{p.poste}</div>
                         </div>
-                        {cb.isDemo && <DemoBadge />}
+                        {cb.isDemo && <DemoBadge label={cb.badge || 'SIMULATION DÉMO'} />}
                       </div>
                       <div className="small">Protocole Carton Bleu FFR · Palier {cb.palierActuel}/6</div>
                       <div className="track">
@@ -415,12 +461,12 @@ export default function Dashboard() {
                           <div className="pcard-nm">{p.nomComplet}</div>
                           <div className="small muted">{p.poste}</div>
                         </div>
-                        {inj.isDemo && <DemoBadge />}
+                        {inj.isDemo && <DemoBadge label={inj.badge || 'DONNÉE DÉMO'} />}
                       </div>
                       <div className="small">
                         {inj.zoneAnatomique} · {inj.type}
                       </div>
-                      <StatusPill statut={st} isDemo={inj.isDemo} />
+                      <StatusPill statut={st} />
                       <div className="track">
                         {[0, 1, 2, 3].map(idx => (
                           <span key={idx} className={idx < phaseIdx ? 'done' : idx === phaseIdx ? 'cur' : ''} />
@@ -439,11 +485,11 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Bilans des 4 équipes actives (vue globale) */}
+      {/* Les 4 équipes actives (synthèse sportive réelle complète) */}
       <section className="sec">
         <div className="sec-h">
           <h2 className="sec-title">Les 4 équipes actives</h2>
-          <span className="cnt">Saison {META_INFO.saison}</span>
+          <span className="cnt">Bilan au {META_INFO.dateReferenceSportive}</span>
         </div>
         <div className="grid-2">
           {EQUIPES_SEED.map(eq => {
@@ -467,43 +513,30 @@ export default function Dashboard() {
                     <div className="small muted">{eq.competition} · {eq.poule}</div>
                   </div>
                   <span className="pill ok num">
-                    {eq.bilan.rang}e · {eq.bilan.points} pts
+                    {fmtRang(eq.bilan.rang, eq.genre === 'F')} · {eq.bilan.points} pts
                   </span>
                 </div>
                 <div className="row-between small muted num">
                   <span>
-                    {eq.bilan.joues}J · {eq.bilan.victoires}V–{eq.bilan.nuls}N–{eq.bilan.defaites}D
-                    {eq.bilan.difference !== null ? ` (${eq.bilan.difference > 0 ? '+' : ''}${eq.bilan.difference})` : ''}
+                    {eq.bilan.joues}J · {eq.bilan.victoires}V–{eq.bilan.nuls}N–{eq.bilan.defaites}D · PM/PE{' '}
+                    {fmtNull(eq.bilan.pointsMarques)}/{fmtNull(eq.bilan.pointsEncaisses)} · Diff{' '}
+                    {eq.bilan.difference !== null ? `${eq.bilan.difference > 0 ? '+' : ''}${eq.bilan.difference}` : '—'}
                   </span>
-                  <span>{count} joueurs · {eq.format}</span>
+                  <span>{count} joueurs</span>
                 </div>
+                {(eq.bilan.bilanDomicile || eq.bilan.note) && (
+                  <div className="small muted">
+                    {eq.bilan.bilanDomicile ? `Dom. ${eq.bilan.bilanDomicile} · Ext. ${fmtNull(eq.bilan.bilanExterieur)} · ` : ''}
+                    {eq.bilan.note ?? ''}
+                  </div>
+                )}
               </button>
             )
           })}
         </div>
       </section>
 
-      {/* Staff repliable pour garder le cockpit ultra aéré */}
-      <Fold title="Staff & Référents SPR" count={STAFF_SEED.length} preview="Dr Alain Verneau · Renaud Gourdon · Ivan Kitutu…">
-        <div className="list-card" style={{ background: 'var(--surface-elevated)' }}>
-          {STAFF_SEED.map(st => (
-            <div key={st.id} className="li noava">
-              <span className="li-main">
-                <b>{st.nomComplet ?? 'Poste à renseigner'}</b>
-                <span>
-                  {st.role}
-                  {st.equipeIds.length ? ` · ${st.equipeIds.map(id => TEAM_SHORT[id]).join(', ')}` : ''}
-                </span>
-              </span>
-              <span className="li-end">
-                <span className={`pill ${st.nomComplet ? 'muted' : 'warn'}`}>{st.statut}</span>
-              </span>
-            </div>
-          ))}
-        </div>
-      </Fold>
-
-      {/* Mention discrète Oval-e + transparence démo sobre */}
+      {/* Mention discrète Oval-e + transparence démo */}
       <div className="ovale-footer-note">
         <span>
           <strong>Autres catégories prêtes via import CSV Oval-e :</strong>{' '}
@@ -514,7 +547,7 @@ export default function Dashboard() {
         </button>
       </div>
 
-      <DemoWarningBanner text="Les dossiers portant la mention « Démo » (blessures, Carton Bleu, tests et séries de charge préchargés) sont des simulations fictives et ne reflètent pas l’état de santé réel des joueurs." />
+      <DemoWarningBanner text="Les dossiers portant le badge DONNÉE DÉMO ou SIMULATION DÉMO sont purement fictifs et ne reflètent jamais l’état de santé réel d’un joueur." />
     </div>
   )
 }

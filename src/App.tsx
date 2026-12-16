@@ -1,16 +1,21 @@
 // Coque principale — Stade Poitevin Rugby (2026-2027)
-// Navigation plate 6 onglets, zéro sous-menu caché, météo coulissante optionnelle à gauche (façon RCA Suivi).
+// Navigation plate 6 onglets, zéro sous-menu caché, blason inversé blanc sur fond sombre,
+// météo coulissante optionnelle à gauche et modale « Infos club & staff ».
 
 import { useEffect, useState } from 'react'
 import logoCrest from './assets/logo-spr-2021.webp'
+import ClubInfoModal from './components/ClubInfoModal'
 import { SidebarMeteoPanel, usePoitiersMeteo, WeatherTrigger } from './components/MeteoCard'
 import PlayerSheet from './components/PlayerSheet'
 import ScopeBar from './components/ScopeBar'
 import { Icon, Toasts } from './components/ui'
 import { NAV_TABS } from './constants'
-import { CLUB_INFO } from './lib/seed'
+import { fmtEuros } from './lib/format'
+import { CLUB_INFO, META_INFO } from './lib/seed'
 import {
   initSupabaseSync,
+  setClubInfoOpen,
+  setMeteoOpen,
   setTab,
   setTheme,
   syncSeedToSupabase,
@@ -26,14 +31,13 @@ import Squad from './views/Squad'
 export default function App() {
   const s = useApp()
   const [mini, setMini] = useState(false)
-  const [meteoOpen, setMeteoOpen] = useState(false)
   const { meteo, loading: meteoLoading, refresh: refreshMeteo } = usePoitiersMeteo()
 
   useEffect(() => {
     document.documentElement.dataset.theme = s.theme
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', s.theme === 'dark' ? '#000000' : '#F2F2F7')
+      ?.setAttribute('content', s.theme === 'dark' ? '#0B0C0E' : '#F2F2F7')
   }, [s.theme])
 
   useEffect(() => {
@@ -42,18 +46,18 @@ export default function App() {
 
   const activeMedicalCount =
     s.injuries.filter(i => !i.closed && i.statut !== 'Clôturée').length +
-    s.concussions.filter(c => !c.closed && !c.validationCommissionRegionale).length
+    s.concussions.filter(c => !c.closed).length
 
   const toggleTheme = () => setTheme(s.theme === 'dark' ? 'light' : 'dark')
 
   const handleWeatherToggle = () => {
     if (mini) setMini(false)
-    setMeteoOpen(o => !o)
+    setMeteoOpen(!s.meteoOpen)
   }
 
   return (
     <div className={`app-shell${mini ? ' mini' : ''}`}>
-      {/* Barre latérale Desktop (>= 960 px) : blason + STADE POITEVIN + météo coulissante optionnelle + 6 onglets plats */}
+      {/* Barre latérale Desktop (>= 960 px) : blason inversé + STADE POITEVIN + météo coulissante + 6 onglets plats */}
       <aside className="sidebar" aria-label="Navigation principale">
         <div className="sidebar-brand">
           <img
@@ -63,11 +67,11 @@ export default function App() {
           />
           <div className="hide-mini" style={{ minWidth: 0, flex: 1 }}>
             <div className="brand-title">STADE POITEVIN</div>
-            <div className="brand-sub">Rugby · 2026-2027</div>
+            <div className="brand-sub">Rugby · {META_INFO.saison}</div>
           </div>
           <WeatherTrigger
             meteo={meteo}
-            open={meteoOpen}
+            open={s.meteoOpen}
             onToggle={handleWeatherToggle}
           />
           <button
@@ -84,8 +88,8 @@ export default function App() {
           </button>
         </div>
 
-        {/* Panneau météo déroulant optionnel dans la barre gauche (façon RCA Suivi) */}
-        {meteoOpen && !mini && (
+        {/* Panneau météo déroulant optionnel dans la barre gauche */}
+        {s.meteoOpen && !mini && (
           <SidebarMeteoPanel
             meteo={meteo}
             loading={meteoLoading}
@@ -118,8 +122,19 @@ export default function App() {
 
         <div className="sidebar-footer">
           <span className="demo-chip-side hide-mini">
-            {s.supabaseLive ? 'Supabase direct' : 'Démo · mesures simulées'}
+            {s.supabaseLive ? 'Supabase direct' : 'Mode Démo · simulé'}
           </span>
+
+          <button
+            type="button"
+            className="side-tab"
+            style={{ fontSize: 13 }}
+            title="Infos club & staff"
+            onClick={() => setClubInfoOpen(true)}
+          >
+            <Icon name="info" size={17} />
+            <span className="hide-mini">Infos club & staff</span>
+          </button>
 
           <button
             type="button"
@@ -152,7 +167,7 @@ export default function App() {
           </button>
 
           <div className="small muted num hide-mini" style={{ paddingLeft: 12, fontSize: 11 }}>
-            FFR {CLUB_INFO.codeFFR} · CD 86
+            FFR {CLUB_INFO.codeFFR} · Réf. {META_INFO.dateReferenceSportive}
           </div>
         </div>
       </aside>
@@ -169,15 +184,15 @@ export default function App() {
             />
             <div style={{ minWidth: 0 }}>
               <div className="brand-title">STADE POITEVIN</div>
-              <div className="brand-sub">Rugby · 2026-2027</div>
+              <div className="brand-sub">Rugby · {META_INFO.saison}</div>
             </div>
           </div>
 
           <div className="topbar-actions">
             <WeatherTrigger
               meteo={meteo}
-              open={meteoOpen}
-              onToggle={() => setMeteoOpen(o => !o)}
+              open={s.meteoOpen}
+              onToggle={() => setMeteoOpen(!s.meteoOpen)}
             />
             <button
               type="button"
@@ -191,7 +206,7 @@ export default function App() {
         </header>
 
         {/* Panneau météo optionnel mobile */}
-        {meteoOpen && (
+        {s.meteoOpen && (
           <div className="mobile-wx-wrap">
             <SidebarMeteoPanel
               meteo={meteo}
@@ -204,12 +219,27 @@ export default function App() {
 
         <main className="page-content" key={s.tab}>
           <ScopeBar />
-          {s.tab === 'dashboard' && <Dashboard />}
+          {s.tab === 'dashboard' && <Dashboard meteo={meteo} />}
           {s.tab === 'squad' && <Squad />}
           {s.tab === 'medical' && <Medical />}
           {s.tab === 'tests' && <PhysicalTests />}
           {s.tab === 'matches' && <Matches />}
           {s.tab === 'load' && <LoadWellness />}
+
+          {/* Pied de page discret + modale « Infos club & staff » */}
+          <footer className="app-footer">
+            <span className="num">
+              <strong>{CLUB_INFO.nom}</strong> · {CLUB_INFO.indicateurs.licenciesAffiche} licenciés · Budget{' '}
+              {fmtEuros(CLUB_INFO.indicateurs.budgetEuros2025_2026)} · Réf. {META_INFO.dateReferenceSportive}
+            </span>
+            <button
+              type="button"
+              className="app-footer-btn"
+              onClick={() => setClubInfoOpen(true)}
+            >
+              Infos club & staff
+            </button>
+          </footer>
         </main>
       </div>
 
@@ -233,6 +263,7 @@ export default function App() {
       </nav>
 
       {s.selectedPlayerId && <PlayerSheet playerId={s.selectedPlayerId} />}
+      {s.clubInfoOpen && <ClubInfoModal />}
       <Toasts />
     </div>
   )

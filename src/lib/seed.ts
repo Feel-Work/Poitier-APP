@@ -74,7 +74,7 @@ export const DEMO_CONCUSSIONS: ConcussionRecord[] = rawSeed.demoData.commotions.
   recidiveNumero: c.recidiveNumero,
   statut: c.statut,
   palierActuel: c.palierActuel,
-  datesSeuils: c.datesSeuils,
+  datesSeuils: { ...c.datesSeuils, retourMatchMax: null },
   paliersValides: [...c.paliersValides],
   dernierPalierAt: `${c.datesSeuils.sansContactMin}T18:00:00Z`,
   certificatMedicalRecu: c.certificatMedicalRecu,
@@ -201,9 +201,14 @@ export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: S
 }
 
 // Prépare une feuille de match initiale (ex. prochain match Fédérale 3 Poule 14 : 10/01/2027 vs RC Puilboreau)
+// Exclut automatiquement les joueurs Indisponibles ou sous Carton Bleu FFR des titulaires/finisseurs initiaux.
 export function buildInitialLineups(players: Player[]): MatchLineup[] {
   const nextF3 = COMPETITION_F3.calendrierPhaseRetour[0]
-  const f3Players = players.filter(p => p.equipeIds.includes('team-f3'))
+  const blockedDemoIds = new Set<string>([
+    ...DEMO_INJURIES.filter(i => !i.closed && i.statut === 'Indisponible').map(i => i.joueurId),
+    ...DEMO_CONCUSSIONS.filter(c => !c.closed).map(c => c.joueurId)
+  ])
+  const f3Players = players.filter(p => p.equipeIds.includes('team-f3') && !blockedDemoIds.has(p.id))
   const avants = f3Players.filter(p => p.ligne === 'Avant')
   const troisQuarts = f3Players.filter(p => p.ligne === 'Trois-quarts')
 

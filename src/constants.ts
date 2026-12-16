@@ -1,4 +1,4 @@
-// Constantes métier rugby & référentiels SPR (inspirés de rca-suivi + spr-seed.json)
+// Constantes métier rugby & référentiels SPR (alignés sur spr-seed.json)
 
 import type {
   ContexteBlessure,
@@ -76,7 +76,7 @@ export const COMPO_SLOTS_X_TITULAIRES: { numero: number; poste: string }[] = [
   { numero: 10, poste: 'Arrière' }
 ]
 
-// Taxonomie blessures rugby reprise de rca-suivi (tissus & localisations prioritaires rugby)
+// Taxonomie blessures rugby (tissus & localisations prioritaires rugby)
 export const TISSUS_RUGBY = ['Muscle', 'Articulation', 'Tendon', 'Os'] as const
 
 export const ZONES_PAR_TISSU: Record<string, string[]> = {

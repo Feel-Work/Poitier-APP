@@ -1,4 +1,4 @@
-// Composants UI — Style noir & blanc sculpté + ergonomie RCA Suivi (zéro emoji système)
+// Composants UI — Style noir & blanc sculpté SPR (zéro emoji système)
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { STATUT_TONE } from '../constants'
@@ -139,24 +139,61 @@ export function Ring({
   )
 }
 
+/** Drapeau SVG minimaliste (affiché uniquement si codeDrapeau !== null, zéro emoji système). */
+export function FlagIcon({ code }: { code: string | null | undefined }) {
+  if (!code) return null
+  const c = code.toUpperCase()
+  if (c === 'FR') {
+    return (
+      <svg className="flag-svg" viewBox="0 0 18 12" width="16" height="11" aria-hidden="true">
+        <rect width="6" height="12" fill="#0055A4" />
+        <rect x="6" width="6" height="12" fill="#FFFFFF" />
+        <rect x="12" width="6" height="12" fill="#EF4135" />
+      </svg>
+    )
+  }
+  if (c === 'AR') {
+    return (
+      <svg className="flag-svg" viewBox="0 0 18 12" width="16" height="11" aria-hidden="true">
+        <rect width="18" height="4" fill="#74ACDF" />
+        <rect y="4" width="18" height="4" fill="#FFFFFF" />
+        <rect y="8" width="18" height="4" fill="#74ACDF" />
+        <circle cx="9" cy="6" r="1.4" fill="#F6B40E" />
+      </svg>
+    )
+  }
+  if (c === 'ES') {
+    return (
+      <svg className="flag-svg" viewBox="0 0 18 12" width="16" height="11" aria-hidden="true">
+        <rect width="18" height="3" fill="#AA151B" />
+        <rect y="3" width="18" height="6" fill="#F1BF00" />
+        <rect y="9" width="18" height="3" fill="#AA151B" />
+      </svg>
+    )
+  }
+  return <span className="pill muted num" style={{ fontSize: 10, padding: '1px 5px' }}>{c}</span>
+}
+
 export function StatusPill({
   statut,
-  isDemo = false
+  isDemo = false,
+  badge
 }: {
   statut: StatutEffectif
   isDemo?: boolean
+  badge?: string | null
 }) {
   const tone = STATUT_TONE[statut]
   return (
     <span className={`pill ${tone}`}>
       <span className="dot" />
       <span>{statut}</span>
-      {isDemo && <span className="pill-demo">Démo</span>}
+      {isDemo && <span className="pill-demo">{badge || 'DONNÉE DÉMO'}</span>}
     </span>
   )
 }
 
-export function DemoBadge({ label = 'Démo' }: { label?: string }) {
+export function DemoBadge({ label = 'DONNÉE DÉMO' }: { label?: string }) {
   return <span className="demo-tag">{label}</span>
 }
 

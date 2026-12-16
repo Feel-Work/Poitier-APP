@@ -1,22 +1,32 @@
-// Fiche individuelle joueur — tiroir latéral épuré Noir & Blanc
+// Fiche individuelle joueur — identité, drapeau null-safe, bio, stats réelles 2026-2027 (sans recalcul),
+// multi-équipes many-to-many, et sections Tests terrain / Blessures / Carton Bleu FFR / Charge.
 
 import { useState } from 'react'
-import { calcAge, fmtDateShort, nf, TEAM_SHORT } from '../constants'
-import { activeConcussionOf, activeInjuryOf, computePlayerLoad, effectiveStatusOf } from '../lib/calc'
-import { EQUIPES_SEED } from '../lib/seed'
+import { calcAge, fmtDateLong, fmtDateShort, nf, TEAM_SHORT } from '../constants'
+import {
+  activeConcussionOf,
+  activeInjuryOf,
+  compareMetric,
+  computeConcussionThresholds,
+  computePlayerLoad,
+  effectiveStatusOf
+} from '../lib/calc'
+import { fmtNull, fmtToFill, isCaptainRole, passerelleOtherTeamsLabel } from '../lib/format'
+import { EQUIPES_SEED, PROTOCOLE_CARTON_BLEU, REFERENTIELS_CONDITIONNELS } from '../lib/seed'
 import {
   openPlayerSheet,
+  setTab as setAppTab,
   togglePlayerTeam,
   updatePlayerBaseStatus,
   useApp
 } from '../store'
 import type { StatutMedicalBase } from '../types'
-import { Avatar, DemoBadge, Seg, Sheet, StatusPill } from './ui'
+import { Avatar, DemoBadge, FlagIcon, Icon, Seg, Sheet, StatusPill } from './ui'
 
-type SheetTab = 'profil' | 'medical' | 'tests' | 'charge'
+type SheetTab = 'profil' | 'tests' | 'blessures' | 'carton_bleu' | 'charge'
 
 export default function PlayerSheet({ playerId }: { playerId: string }) {
-  const { players, injuries, concussions, testResults, campaigns, srpe, wellness } = useApp()
+  const { players, injuries, concussions, testResults, campaigns, srpe, wellness, teamScope } = useApp()
   const [tab, setTab] = useState<SheetTab>('profil')
 
   const player = players.find(p => p.id === playerId)
@@ -32,7 +42,9 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
     .sort((a, b) => b.date.localeCompare(a.date))
   const load = computePlayerLoad(player.id, srpe, wellness)
   const age = calcAge(player.dateNaissance)
+  const otherTeams = passerelleOtherTeamsLabel(player, teamScope)
   const campById = new Map(campaigns.map(c => [c.id, c.nom]))
+  const st = player.stats2026_2027
 
   return (
     <Sheet
@@ -40,19 +52,25 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
       subtitle={`${player.poste} · ${player.ligne} · ${player.equipeIds.map(id => TEAM_SHORT[id]).join(' / ')}`}
       onClose={() => openPlayerSheet(null)}
     >
+      {/* En-tête identité & badges */}
       <div className="row" style={{ gap: 14 }}>
         <Avatar player={player} statut={eff.statut} size="lg" />
         <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-          <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} />
-          {player.equipeIds.length > 1 && <span className="pill blue">Passerelle</span>}
+          <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} badge={eff.badge} />
+          {player.equipeIds.length > 1 && (
+            <span className="pill blue">Passerelle · {otherTeams}</span>
+          )}
           {player.roles.map(r => (
-            <span key={r} className="pill captain">
+            <span key={r} className={`pill ${isCaptainRole(r) ? 'captain' : 'muted'}`}>
               {r}
             </span>
           ))}
           {player.recrue2026 && <span className="pill muted">Recrue 2026</span>}
-          <span className="pill muted num">
-            {player.nationalite.codeDrapeau} · {player.nationalite.libelle}
+          <span className="pill muted">
+            {player.nationalite.codeDrapeau !== null && (
+              <FlagIcon code={player.nationalite.codeDrapeau} />
+            )}
+            <span>{player.nationalite.libelle}</span>
           </span>
         </div>
       </div>
@@ -63,42 +81,95 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
         onChange={setTab}
         options={[
           { value: 'profil', label: 'Profil' },
-          { value: 'medical', label: 'Médical', count: allInj.length + allCb.length },
-          { value: 'tests', label: 'Tests', count: pTests.length },
+          { value: 'tests', label: 'Tests terrain', count: pTests.length },
+          { value: 'blessures', label: 'Blessures', count: allInj.length },
+          { value: 'carton_bleu', label: 'Carton Bleu', count: allCb.length },
           { value: 'charge', label: 'Charge' }
         ]}
       />
 
       {tab === 'profil' && (
         <div className="stack">
-          <div className="form-grid cols-3">
+          {/* Bio & Identité (champs null affichés « — » ou « À renseigner ») */}
+          <div className="form-grid cols-2">
             <div className="card-elev">
-              <div className="small muted">Âge / Naissance</div>
+              <div className="small muted">Date de naissance</div>
               <div className="num" style={{ fontWeight: 600, marginTop: 3 }}>
-                {age !== null ? `${age} ans` : 'À compléter Oval-e'}
+                {player.dateNaissance ? fmtDateLong(player.dateNaissance) : '—'}
               </div>
-              <div className="small muted">{player.dateNaissance ?? 'Non renseignée'}</div>
+              <div className="small muted num">
+                {age !== null ? `${age} ans` : 'À compléter via CSV Oval-e'}
+              </div>
             </div>
+
             <div className="card-elev">
               <div className="small muted">Anthropométrie</div>
               <div className="num" style={{ fontWeight: 600, marginTop: 3 }}>
-                {player.anthropometrie.tailleCm ? `${player.anthropometrie.tailleCm} cm` : '—'} ·{' '}
-                {player.anthropometrie.poidsKg ? `${player.anthropometrie.poidsKg} kg` : '—'}
+                Taille : {fmtNull(player.anthropometrie.tailleCm, ' cm')} · Poids :{' '}
+                {fmtNull(player.anthropometrie.poidsKg, ' kg')}
               </div>
-              <div className="small muted">Licence : {player.numeroLicence || 'Via CSV Oval-e'}</div>
+              <div className="small muted">
+                Licence FFR : {fmtToFill(player.numeroLicence)}
+              </div>
             </div>
+
             <div className="card-elev">
-              <div className="small muted">Saison 2026-2027</div>
-              <div className="num" style={{ fontWeight: 600, marginTop: 3 }}>
-                {player.stats2026_2027.feuilles ?? '—'} f. · {player.stats2026_2027.points ?? '—'} pts
+              <div className="small muted">Nationalité</div>
+              <div className="row" style={{ marginTop: 3, gap: 7 }}>
+                {player.nationalite.codeDrapeau !== null && (
+                  <FlagIcon code={player.nationalite.codeDrapeau} />
+                )}
+                <strong>{player.nationalite.libelle}</strong>
               </div>
-              <div className="small muted">{player.provenance || 'Effectif SPR'}</div>
+              <div className="small muted">
+                {player.nationalite.civileConfirmee
+                  ? 'Civile confirmée'
+                  : player.nationalite.libelle.toLowerCase().includes('confirmer')
+                  ? 'Nationalité civile non renseignée'
+                  : 'À confirmer Oval-e'}
+              </div>
+            </div>
+
+            <div className="card-elev">
+              <div className="small muted">Provenance</div>
+              <div style={{ fontWeight: 600, marginTop: 3 }}>
+                {fmtNull(player.provenance)}
+              </div>
+              <div className="small muted">
+                {player.recrue2026 ? 'Recrue 2026-2027' : 'Effectif Stade Poitevin Rugby'}
+              </div>
             </div>
           </div>
 
+          {/* Statistiques réelles 2026-2027 (strictement sans recalcul des champs null) */}
+          <div className="card-elev stack" style={{ gap: 10 }}>
+            <div className="row-between">
+              <strong style={{ fontSize: 13.5 }}>Statistiques réelles 2026-2027</strong>
+              <span className="small muted">Données FFR au 13 déc. 2026</span>
+            </div>
+            <div className="stats-5">
+              {[
+                ['Feuilles', st.feuilles],
+                ['Essais', st.essais],
+                ['Transf.', st.transformations],
+                ['Pénalités', st.penalites],
+                ['Points', st.points]
+              ].map(([lbl, val]) => (
+                <div key={String(lbl)} className="stats-5-cell">
+                  <div className="stats-5-lbl">{lbl}</div>
+                  <div className="kpi-value" style={{ fontSize: 20, marginTop: 2 }}>
+                    {fmtNull(val as number | null)}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {st.note && <div className="small muted">{st.note}</div>}
+          </div>
+
+          {/* Équipes actives many-to-many */}
           <div className="card-elev stack" style={{ gap: 8 }}>
             <div className="small muted" style={{ fontWeight: 600 }}>
-              Équipes actives (multi-affectation passerelle)
+              Équipes actives (relation many-to-many)
             </div>
             <div className="chip-group">
               {EQUIPES_SEED.map(eq => {
@@ -118,6 +189,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
             </div>
           </div>
 
+          {/* Statut médical de base */}
           <div className="card-elev stack" style={{ gap: 8 }}>
             <div className="small muted" style={{ fontWeight: 600 }}>
               Statut médical de base
@@ -128,15 +200,15 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
               </div>
             ) : (
               <div className="chip-group">
-                {(['Apte', 'Reprise aménagée', 'Indisponible'] as StatutMedicalBase[]).map(st => (
+                {(['Apte', 'Reprise aménagée', 'Indisponible'] as StatutMedicalBase[]).map(s => (
                   <button
-                    key={st}
+                    key={s}
                     type="button"
                     className="chip"
-                    aria-pressed={player.statutMedicalBase === st}
-                    onClick={() => updatePlayerBaseStatus(player.id, st)}
+                    aria-pressed={player.statutMedicalBase === s}
+                    onClick={() => updatePlayerBaseStatus(player.id, s)}
                   >
-                    {st}
+                    {s}
                   </button>
                 ))}
               </div>
@@ -145,100 +217,264 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
         </div>
       )}
 
-      {tab === 'medical' && (
-        <div className="stack">
-          {allCb.map(c => (
-            <div key={c.id} className="card-elev stack" style={{ gap: 6 }}>
-              <div className="row-between">
-                <strong>Carton Bleu FFR · Palier {c.palierActuel}/6</strong>
-                <div className="row">
-                  {c.isDemo && <DemoBadge />}
-                  <span className="pill blue">{c.statut}</span>
-                </div>
-              </div>
-              <div className="small muted num">
-                Incident {fmtDateShort(c.dateIncident)} · Contact min. {fmtDateShort(c.datesSeuils.contactMin)} · Retour match min. {fmtDateShort(c.datesSeuils.retourMatchMin)}
-              </div>
-              {c.note && <div className="small">{c.note}</div>}
-            </div>
-          ))}
-
-          {allInj.map(i => (
-            <div key={i.id} className="card-elev stack" style={{ gap: 6 }}>
-              <div className="row-between">
-                <strong>
-                  {i.zoneAnatomique} — {i.type}
-                </strong>
-                <div className="row">
-                  {i.isDemo && <DemoBadge />}
-                  <span className={`pill ${i.statut === 'Indisponible' ? 'bad' : i.statut === 'Reprise aménagée' ? 'warn' : 'ok'}`}>
-                    {i.statut}
-                  </span>
-                </div>
-              </div>
-              <div className="small muted num">
-                Début {fmtDateShort(i.dateDebut)} · Retour est. {fmtDateShort(i.dateRetourEstimee)} · Phase {i.phase}
-              </div>
-              {i.note && <div className="small">{i.note}</div>}
-            </div>
-          ))}
-
-          {!allCb.length && !allInj.length && (
-            <div className="empty-state">Aucun dossier blessure ou Carton Bleu enregistré.</div>
-          )}
-        </div>
-      )}
-
       {tab === 'tests' && (
         <div className="stack">
           {pTests.length === 0 ? (
             <div className="empty-state">Aucun test terrain enregistré pour cet athlète.</div>
           ) : (
-            pTests.map(r => (
-              <div key={r.id} className="card-elev stack" style={{ gap: 8 }}>
+            <>
+              {pTests.length >= 2 && (() => {
+                const latest = pTests[0]
+                const prev = pTests[1]
+                const dBronco = compareMetric(
+                  prev.mesures.bronco1200?.tempsSecondes,
+                  latest.mesures.bronco1200?.tempsSecondes,
+                  'plus_bas',
+                  's',
+                  0
+                )
+                const dVift = compareMetric(
+                  prev.mesures.ift30_15?.viftKmh,
+                  latest.mesures.ift30_15?.viftKmh,
+                  'plus_haut',
+                  'km/h',
+                  1
+                )
+                const d10 = compareMetric(
+                  prev.mesures.sprints?.t10mS,
+                  latest.mesures.sprints?.t10mS,
+                  'plus_bas',
+                  's',
+                  2
+                )
+                const dBroad = compareMetric(
+                  prev.mesures.broadJump?.distanceCm,
+                  latest.mesures.broadJump?.distanceCm,
+                  'plus_haut',
+                  'cm',
+                  0
+                )
+                return (
+                  <div className="card-elev stack" style={{ gap: 8 }}>
+                    <div className="small muted">
+                      Évolution ({campById.get(prev.campagneId) ?? prev.campagneId} →{' '}
+                      {campById.get(latest.campagneId) ?? latest.campagneId})
+                    </div>
+                    <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                      {dBronco && <span className={`pill ${dBronco.tone} num`}>Bronco {dBronco.label}</span>}
+                      {dVift && <span className={`pill ${dVift.tone} num`}>30-15 IFT {dVift.label}</span>}
+                      {d10 && <span className={`pill ${d10.tone} num`}>10 m {d10.label}</span>}
+                      {dBroad && <span className={`pill ${dBroad.tone} num`}>Broad Jump {dBroad.label}</span>}
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {pTests.map(r => (
+                <div key={r.id} className="card-elev stack" style={{ gap: 8 }}>
+                  <div className="row-between">
+                    <strong>{campById.get(r.campagneId) ?? r.campagneId}</strong>
+                    <div className="row">
+                      {r.isDemo && <DemoBadge label={r.badge || 'DONNÉE DÉMO'} />}
+                      <span className="small muted num">{r.date}</span>
+                    </div>
+                  </div>
+                  <div className="form-grid cols-2 small num">
+                    <div>
+                      <span className="muted">Bronco 1 200 m : </span>
+                      <strong>{fmtNull(r.mesures.bronco1200?.tempsFormate)}</strong>
+                      {r.mesures.bronco1200?.masMsCalculee && r.mesures.bronco1200?.masKmhCalculee && (
+                        <div className="muted">
+                          MAS {nf(r.mesures.bronco1200.masMsCalculee, 2)} m/s ·{' '}
+                          {nf(r.mesures.bronco1200.masKmhCalculee, 2)} km/h
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <span className="muted">30-15 IFT : </span>
+                      <strong>{fmtNull(r.mesures.ift30_15?.viftKmh, ' km/h')}</strong>
+                    </div>
+                    <div>
+                      <span className="muted">Yo-Yo IR1 : </span>
+                      <strong>{fmtNull(r.mesures.yoyoIr1?.distanceM, ' m')}</strong>
+                      {r.mesures.yoyoIr1?.palier && (
+                        <span className="muted"> (pal. {r.mesures.yoyoIr1.palier})</span>
+                      )}
+                    </div>
+                    <div>
+                      <span className="muted">Sprints 10/20/40 : </span>
+                      <strong>
+                        {fmtNull(r.mesures.sprints?.t10mS)} / {fmtNull(r.mesures.sprints?.t20mS)} /{' '}
+                        {fmtNull(r.mesures.sprints?.t40mS)} s
+                      </strong>
+                      <div className="muted">
+                        Momentum 10 m :{' '}
+                        {r.mesures.sprints?.sprintMomentum10mKgMs !== null &&
+                        r.mesures.sprints?.sprintMomentum10mKgMs !== undefined
+                          ? `${nf(r.mesures.sprints.sprintMomentum10mKgMs, 1)} kg·m/s`
+                          : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="muted">Test 505 G/D : </span>
+                      <strong>
+                        {fmtNull(r.mesures.test505?.gaucheS)} / {fmtNull(r.mesures.test505?.droiteS)} s
+                      </strong>
+                      <div className="muted">
+                        Asymétrie :{' '}
+                        {r.mesures.test505?.asymetriePct !== null &&
+                        r.mesures.test505?.asymetriePct !== undefined
+                          ? `${nf(r.mesures.test505.asymetriePct, 2)} %`
+                          : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="muted">Broad Jump : </span>
+                      <strong>{fmtNull(r.mesures.broadJump?.distanceCm, ' cm')}</strong>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </>
+          )}
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => {
+                openPlayerSheet(null)
+                setAppTab('tests')
+              }}
+            >
+              Ouvrir Tests physiques
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'blessures' && (
+        <div className="stack">
+          {allInj.length === 0 ? (
+            <div className="empty-state">Aucune blessure enregistrée pour cet athlète.</div>
+          ) : (
+            allInj.map(i => (
+              <div key={i.id} className="card-elev stack" style={{ gap: 6 }}>
                 <div className="row-between">
-                  <strong>{campById.get(r.campagneId) ?? r.campagneId}</strong>
+                  <strong>
+                    {i.tissu} · {i.zoneAnatomique}
+                    {i.cote ? ` (${i.cote})` : ''} — {i.type}
+                  </strong>
                   <div className="row">
-                    {r.isDemo && <DemoBadge />}
-                    <span className="small muted num">{r.date}</span>
+                    {i.isDemo && <DemoBadge label={i.badge || 'DONNÉE DÉMO'} />}
+                    <span
+                      className={`pill ${
+                        i.statut === 'Indisponible'
+                          ? 'bad'
+                          : i.statut === 'Reprise aménagée'
+                          ? 'warn'
+                          : 'ok'
+                      }`}
+                    >
+                      {i.statut}
+                    </span>
                   </div>
                 </div>
-                <div className="form-grid cols-2 small num">
-                  <div>
-                    <span className="muted">Bronco : </span>
-                    <strong>{r.mesures.bronco1200?.tempsFormate ?? '—'}</strong>
-                    {r.mesures.bronco1200?.masKmhCalculee && (
-                      <span className="muted"> ({r.mesures.bronco1200.masKmhCalculee} km/h)</span>
-                    )}
-                  </div>
-                  <div>
-                    <span className="muted">30-15 IFT : </span>
-                    <strong>{r.mesures.ift30_15?.viftKmh ? `${r.mesures.ift30_15.viftKmh} km/h` : '—'}</strong>
-                  </div>
-                  <div>
-                    <span className="muted">Yo-Yo IR1 : </span>
-                    <strong>{r.mesures.yoyoIr1?.distanceM ? `${r.mesures.yoyoIr1.distanceM} m` : '—'}</strong>
-                  </div>
-                  <div>
-                    <span className="muted">Sprints 10/20/40 : </span>
-                    <strong>
-                      {r.mesures.sprints?.t10mS ?? '—'} / {r.mesures.sprints?.t20mS ?? '—'} / {r.mesures.sprints?.t40mS ?? '—'} s
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="muted">505 G/D : </span>
-                    <strong>
-                      {r.mesures.test505?.gaucheS ?? '—'} / {r.mesures.test505?.droiteS ?? '—'} s
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="muted">Broad Jump : </span>
-                    <strong>{r.mesures.broadJump?.distanceCm ? `${r.mesures.broadJump.distanceCm} cm` : '—'}</strong>
-                  </div>
+                <div className="small muted num">
+                  Gravité {i.gravite} · Début {fmtDateShort(i.dateDebut)} · Retour est.{' '}
+                  {i.dateRetourEstimee ? fmtDateShort(i.dateRetourEstimee) : '—'} · Phase {i.phase}
                 </div>
+                <div className="small muted">Référent médical : {i.referentMedical}</div>
+                {i.note && <div className="small">{i.note}</div>}
               </div>
             ))
           )}
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => {
+                openPlayerSheet(null)
+                setAppTab('medical')
+              }}
+            >
+              Gérer dans Médical
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'carton_bleu' && (
+        <div className="stack">
+          {allCb.length === 0 ? (
+            <div className="empty-state">Aucun dossier Carton Bleu FFR enregistré pour cet athlète.</div>
+          ) : (
+            allCb.map(c => {
+              const tranche = PROTOCOLE_CARTON_BLEU.tranchesAge[c.trancheAge]
+              const retourMax =
+                c.datesSeuils.retourMatchMax ??
+                (c.recidiveNumero >= 3
+                  ? computeConcussionThresholds(c.dateIncident, c.trancheAge, c.recidiveNumero).retourMatchMax
+                  : null)
+              return (
+                <div key={c.id} className="card-elev stack" style={{ gap: 8 }}>
+                  <div className="row-between">
+                    <strong>
+                      Carton Bleu FFR · Palier {c.palierActuel}/6 ({tranche.libelle} ·{' '}
+                      {c.recidiveNumero === 1 ? '1re' : c.recidiveNumero === 2 ? '2e' : `${c.recidiveNumero}e+`})
+                    </strong>
+                    <div className="row">
+                      {c.isDemo && <DemoBadge label={c.badge || 'SIMULATION DÉMO'} />}
+                      <span className={`pill ${c.closed ? 'ok' : 'blue'}`}>
+                        {c.closed ? 'Validé FFR — Apte' : 'Indisponible — Carton Bleu'}
+                      </span>
+                    </div>
+                  </div>
+                  {c.recidiveNumero >= 3 && (
+                    <div
+                      className="info-banner"
+                      style={{ background: 'var(--warn-soft)', color: 'var(--warn-ink)', padding: '8px 10px' }}
+                    >
+                      <Icon name="alert" size={14} />
+                      <span>
+                        <strong>Avis neurologue obligatoire</strong> (arrêt J+90 à J+180)
+                      </span>
+                    </div>
+                  )}
+                  <div className="track">
+                    {[1, 2, 3, 4, 5, 6].map(step => (
+                      <span
+                        key={step}
+                        className={c.paliersValides.includes(step) ? 'done' : c.palierActuel === step && !c.closed ? 'blue' : ''}
+                      />
+                    ))}
+                  </div>
+                  <div className="small muted num">
+                    Incident {fmtDateShort(c.dateIncident)} · Sans contact {fmtDateShort(c.datesSeuils.sansContactMin)} ·
+                    Contact {fmtDateShort(c.datesSeuils.contactMin)} · Match {fmtDateShort(c.datesSeuils.retourMatchMin)}
+                    {retourMax ? ` → ${fmtDateShort(retourMax)}` : ''}
+                  </div>
+                  <div className="row small muted" style={{ flexWrap: 'wrap', gap: 10 }}>
+                    <span>Certificat médical : {c.certificatMedicalRecu ? 'Reçu' : 'En attente'}</span>
+                    <span>Commission FFR : {c.validationCommissionRegionale ? 'Validée' : 'En attente'}</span>
+                    <span>Référent : {c.referentMedical}</span>
+                  </div>
+                  {c.note && <div className="small">{c.note}</div>}
+                </div>
+              )
+            })
+          )}
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => {
+                openPlayerSheet(null)
+                setAppTab('medical')
+              }}
+            >
+              Ouvrir le protocole dans Médical
+            </button>
+          </div>
         </div>
       )}
 
@@ -246,7 +482,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
         <div className="stack">
           {load.isDemo && (
             <div className="row">
-              <DemoBadge label="Simulation démo" />
+              <DemoBadge label="DONNÉE DÉMO" />
               <span className="small muted">Série de démonstration préchargée.</span>
             </div>
           )}
@@ -282,6 +518,10 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
               <strong>Hooper ({fmtDateShort(load.dernierHooper.date)}) :</strong> Sommeil {load.dernierHooper.sommeil}/7 · Fatigue {load.dernierHooper.fatigue}/7 · Stress {load.dernierHooper.stress}/7 · Courbatures {load.dernierHooper.courbatures}/7
             </div>
           )}
+          <div className="info-banner" style={{ padding: '9px 12px' }}>
+            <Icon name="info" size={14} />
+            <span>{REFERENTIELS_CONDITIONNELS.srpeAcwr.avertissement}</span>
+          </div>
         </div>
       )}
     </Sheet>
