@@ -15,6 +15,7 @@ import {
 } from './lib/calc'
 import type { OvalePreviewRow } from './lib/csvOvale'
 import {
+  buildDemoChat,
   buildDemoDisciplineCards,
   buildDemoTrainingSessions,
   buildDemoWellnessAndSrpe,
@@ -27,6 +28,9 @@ import {
 } from './lib/seed'
 import {
   campaignToRow,
+  chatChannelToRow,
+  chatMessageToRow,
+  chatPollToRow,
   concussionToRow,
   disciplineCardToRow,
   enqueueSupabase,
@@ -45,6 +49,10 @@ import {
   wellnessToRow
 } from './lib/supabase'
 import type {
+  ChatChannel,
+  ChatChannelKind,
+  ChatMessage,
+  ChatPoll,
   ConcussionRecord,
   ContexteBlessure,
   DisciplineCardRecord,
@@ -76,8 +84,7 @@ import type {
 } from './types'
 
 export type MedicalSubTab = 'injuries' | 'cartons'
-export type LoadSubTab = 'overview' | 'seances' | 'hooper' | 'srpe'
-export type RpeSubTab = 'donnees' | 'saisie'
+export type RpeSubTab = 'donnees' | 'saisie' | 'wellness'
 
 export interface SrpePrefill {
   date: string
@@ -93,7 +100,6 @@ export interface AppState {
   teamScope: TeamScope
   squadStatutFilter: 'all' | StatutEffectif
   medicalSubTab: MedicalSubTab
-  loadSubTab: LoadSubTab
   rpeSubTab: RpeSubTab
   srpePrefill: SrpePrefill | null
   quickCreateMode: QuickCreateMode | null
@@ -109,6 +115,9 @@ export interface AppState {
   concussions: ConcussionRecord[]
   disciplineCards: DisciplineCardRecord[]
   trainingSessions: TrainingSession[]
+  chatChannels: ChatChannel[]
+  chatMessages: ChatMessage[]
+  chatPolls: ChatPoll[]
   campaigns: TestCampaign[]
   testResults: TestResult[]
   lineups: MatchLineup[]
@@ -148,6 +157,7 @@ function readInitialScope(): TeamScope {
 const demoLoad = buildDemoWellnessAndSrpe()
 const demoCards = buildDemoDisciplineCards()
 const demoSessions = buildDemoTrainingSessions()
+const demoChat = buildDemoChat()
 
 let state: AppState = {
   theme: readInitialTheme(),
@@ -155,7 +165,6 @@ let state: AppState = {
   teamScope: readInitialScope(),
   squadStatutFilter: 'all',
   medicalSubTab: 'injuries',
-  loadSubTab: 'overview',
   rpeSubTab: 'donnees',
   srpePrefill: null,
   quickCreateMode: null,
@@ -175,6 +184,16 @@ let state: AppState = {
   concussions: DEMO_CONCUSSIONS.map(c => ({ ...c, paliersValides: [...c.paliersValides] })),
   disciplineCards: demoCards.map(c => ({ ...c })),
   trainingSessions: demoSessions.map(s => ({ ...s, equipeIds: [...s.equipeIds], blocs: s.blocs.map(b => ({ ...b })) })),
+  chatChannels: demoChat.channels.map(c => ({
+    ...c,
+    memberPlayerIds: [...c.memberPlayerIds],
+    memberStaffNames: [...c.memberStaffNames]
+  })),
+  chatMessages: demoChat.messages.map(m => ({ ...m })),
+  chatPolls: demoChat.polls.map(p => ({
+    ...p,
+    options: p.options.map(o => ({ ...o, voters: [...o.voters] }))
+  })),
   campaigns: DEMO_CAMPAIGNS.map(c => ({ ...c })),
   testResults: DEMO_TEST_RESULTS.map(r => ({ ...r })),
   lineups: buildInitialLineups(PLAYERS_SEED),
@@ -252,14 +271,6 @@ export function goToMedical(subTab: MedicalSubTab) {
   setState({ tab: 'medical', medicalSubTab: subTab })
 }
 
-export function setLoadSubTab(loadSubTab: LoadSubTab) {
-  setState({ loadSubTab })
-}
-
-export function goToLoad(subTab: LoadSubTab) {
-  setState({ tab: 'load', loadSubTab: subTab })
-}
-
 export function setRpeSubTab(rpeSubTab: RpeSubTab) {
   setState({ rpeSubTab })
 }
@@ -313,6 +324,9 @@ export async function initSupabaseSync() {
         concussions: snap.concussions,
         disciplineCards: snap.disciplineCards,
         trainingSessions: snap.trainingSessions,
+        chatChannels: snap.chatChannels.length ? snap.chatChannels : state.chatChannels,
+        chatMessages: snap.chatMessages.length ? snap.chatMessages : state.chatMessages,
+        chatPolls: snap.chatPolls.length ? snap.chatPolls : state.chatPolls,
         campaigns: snap.campaigns,
         testResults: snap.testResults,
         lineups: snap.lineups.length ? snap.lineups : buildInitialLineups(snap.players),
@@ -1126,4 +1140,172 @@ export function deleteSrpeEntry(id: string) {
   setState({ srpe: state.srpe.filter(e => e.id !== id) })
   enqueueSupabase({ table: 'spr_srpe_entries', action: 'delete', match: { id } }, m => toast(m, 'bad'))
   toast('Saisie sRPE supprimée.', 'info')
+}
+
+// ---------- Mutations Chat (Groupes, Messages, Sondages) ----------
+
+export function createChatChannel(input: {
+  nom: string
+  kind: ChatChannelKind
+  equipeId?: TeamId | null
+  memberPlayerIds: string[]
+  memberStaffNames: string[]
+}): ChatChannel {
+  const ch: ChatChannel = {
+    id: uid('chat'),
+    nom: input.nom.trim(),
+    kind: input.kind,
+    equipeId: input.equipeId ?? null,
+    memberPlayerIds: input.memberPlayerIds,
+    memberStaffNames: input.memberStaffNames,
+    lastAt: new Date().toISOString(),
+    isDemo: false
+  }
+  setState({ chatChannels: [ch, ...state.chatChannels] })
+  enqueueSupabase(
+    { table: 'spr_chat_channels', action: 'upsert', payload: [chatChannelToRow(ch)] },
+    m => toast(m, 'bad')
+  )
+  toast(`Conversation « ${ch.nom} » créée.`, 'ok')
+  return ch
+}
+
+export function sendChatMessage(input: {
+  channelId: string
+  body: string
+  authorName?: string
+  authorRole?: string
+}) {
+  const clean = input.body.trim()
+  if (!clean) return
+  const now = new Date().toISOString()
+  const msg: ChatMessage = {
+    id: uid('msg'),
+    channelId: input.channelId,
+    authorName: input.authorName?.trim() || state.authEmail || 'Staff SPR',
+    authorRole: input.authorRole || 'Staff',
+    body: clean,
+    createdAt: now,
+    reactions: {},
+    isDemo: false
+  }
+  const nextChannels = state.chatChannels.map(c =>
+    c.id === input.channelId ? { ...c, lastAt: now } : c
+  )
+  setState({
+    chatMessages: [...state.chatMessages, msg],
+    chatChannels: nextChannels
+  })
+  enqueueSupabase(
+    { table: 'spr_chat_messages', action: 'upsert', payload: [chatMessageToRow(msg)] },
+    m => toast(m, 'bad')
+  )
+  const touched = nextChannels.find(c => c.id === input.channelId)
+  if (touched) {
+    enqueueSupabase(
+      { table: 'spr_chat_channels', action: 'upsert', payload: [chatChannelToRow(touched)] },
+      m => toast(m, 'bad')
+    )
+  }
+}
+
+export function deleteChatMessage(id: string) {
+  setState({ chatMessages: state.chatMessages.filter(m => m.id !== id) })
+  enqueueSupabase({ table: 'spr_chat_messages', action: 'delete', match: { id } }, m => toast(m, 'bad'))
+  toast('Message supprimé.', 'info')
+}
+
+export function toggleMessageReaction(messageId: string, emoji: string, voter = 'Staff SPR') {
+  const target = state.chatMessages.find(m => m.id === messageId)
+  if (!target) return
+  const prev = target.reactions ?? {}
+  const list = prev[emoji] ?? []
+  const nextList = list.includes(voter) ? list.filter(v => v !== voter) : [...list, voter]
+  const nextReactions = { ...prev }
+  if (nextList.length) nextReactions[emoji] = nextList
+  else delete nextReactions[emoji]
+  const updated: ChatMessage = { ...target, reactions: nextReactions }
+  setState({
+    chatMessages: state.chatMessages.map(m => (m.id === messageId ? updated : m))
+  })
+  enqueueSupabase(
+    { table: 'spr_chat_messages', action: 'upsert', payload: [chatMessageToRow(updated)] },
+    m => toast(m, 'bad')
+  )
+}
+
+export function createChatPoll(input: {
+  channelId: string
+  question: string
+  options: string[]
+  multiple: boolean
+  dateEcheance?: string | null
+  authorName?: string
+}) {
+  const cleanOpts = input.options.map(o => o.trim()).filter(Boolean)
+  if (!input.question.trim() || cleanOpts.length < 2) return
+  const now = new Date().toISOString()
+  const poll: ChatPoll = {
+    id: uid('poll'),
+    channelId: input.channelId,
+    question: input.question.trim(),
+    dateEcheance: input.dateEcheance || null,
+    authorName: input.authorName?.trim() || state.authEmail || 'Staff SPR',
+    multiple: input.multiple,
+    closed: false,
+    options: cleanOpts.map(label => ({ id: uid('opt'), label, voters: [] })),
+    createdAt: now,
+    isDemo: false
+  }
+  const nextChannels = state.chatChannels.map(c =>
+    c.id === input.channelId ? { ...c, lastAt: now } : c
+  )
+  setState({
+    chatPolls: [...state.chatPolls, poll],
+    chatChannels: nextChannels
+  })
+  enqueueSupabase(
+    { table: 'spr_chat_polls', action: 'upsert', payload: [chatPollToRow(poll)] },
+    m => toast(m, 'bad')
+  )
+  toast('Sondage publié dans la conversation.', 'ok')
+}
+
+export function voteChatPoll(pollId: string, optionId: string, voter = 'Staff SPR') {
+  const poll = state.chatPolls.find(p => p.id === pollId)
+  if (!poll || poll.closed) return
+  const nextOptions = poll.options.map(opt => {
+    const has = opt.voters.includes(voter)
+    if (opt.id === optionId) {
+      return { ...opt, voters: has ? opt.voters.filter(v => v !== voter) : [...opt.voters, voter] }
+    }
+    if (!poll.multiple && has) {
+      return { ...opt, voters: opt.voters.filter(v => v !== voter) }
+    }
+    return opt
+  })
+  const updated: ChatPoll = { ...poll, options: nextOptions }
+  setState({ chatPolls: state.chatPolls.map(p => (p.id === pollId ? updated : p)) })
+  enqueueSupabase(
+    { table: 'spr_chat_polls', action: 'upsert', payload: [chatPollToRow(updated)] },
+    m => toast(m, 'bad')
+  )
+}
+
+export function toggleCloseChatPoll(pollId: string) {
+  const poll = state.chatPolls.find(p => p.id === pollId)
+  if (!poll) return
+  const updated: ChatPoll = { ...poll, closed: !poll.closed }
+  setState({ chatPolls: state.chatPolls.map(p => (p.id === pollId ? updated : p)) })
+  enqueueSupabase(
+    { table: 'spr_chat_polls', action: 'upsert', payload: [chatPollToRow(updated)] },
+    m => toast(m, 'bad')
+  )
+  toast(updated.closed ? 'Sondage clôturé.' : 'Sondage rouvert.', 'info')
+}
+
+export function deleteChatPoll(pollId: string) {
+  setState({ chatPolls: state.chatPolls.filter(p => p.id !== pollId) })
+  enqueueSupabase({ table: 'spr_chat_polls', action: 'delete', match: { id: pollId } }, m => toast(m, 'bad'))
+  toast('Sondage supprimé.', 'info')
 }

@@ -22,8 +22,9 @@ import {
   syncSeedToSupabase,
   useApp
 } from './store'
+import Chat from './views/Chat'
 import Dashboard from './views/Dashboard'
-import LoadWellness, { RpePage, SeancesPage, WellnessPage } from './views/LoadWellness'
+import { RpePage, SeancesPage } from './views/LoadWellness'
 import Matches from './views/Matches'
 import Medical from './views/Medical'
 import PhysicalTests from './views/PhysicalTests'
@@ -63,7 +64,7 @@ export default function App() {
   }
 
   const inCreateView =
-    s.tab === 'rpe' || s.tab === 'seances' || s.tab === 'wellness' || s.tab === 'tests'
+    s.tab === 'rpe' || s.tab === 'seances' || s.tab === 'tests' || s.tab === 'medical'
 
   return (
     <div className={`app-shell${mini ? ' mini' : ''}`}>
@@ -115,7 +116,7 @@ export default function App() {
               aria-expanded={!mini ? createOpen : undefined}
               aria-controls={!mini ? 'side-create-options' : undefined}
               aria-current={inCreateView ? 'page' : undefined}
-              title={mini ? 'Créer (RPE, Séances, Wellness, Tests physiques, Médical)' : undefined}
+              title={mini ? 'Créer (RPE / Wellness, Séances, Tests physiques, Médical)' : undefined}
               onClick={() => {
                 if (mini) {
                   openQuickCreate('menu')
@@ -130,6 +131,9 @@ export default function App() {
               <span className="hide-mini" style={{ flex: 1 }}>
                 Créer
               </span>
+              {!createOpen && activeMedicalCount > 0 && (
+                <span className="side-count hide-mini num">{activeMedicalCount}</span>
+              )}
               <span className="hide-mini side-create-chev">
                 <Icon name={createOpen ? 'chevu' : 'chevd'} size={13} />
               </span>
@@ -151,32 +155,29 @@ export default function App() {
                     onClick={() => opt.open()}
                   >
                     <Icon name={opt.icon} size={16} />
-                    <span>{opt.label}</span>
+                    <span style={{ flex: 1 }}>{opt.label}</span>
+                    {opt.id === 'medical' && activeMedicalCount > 0 && (
+                      <span className="side-count num">{activeMedicalCount}</span>
+                    )}
                   </button>
                 ))}
               </div>
             )}
           </div>
 
-          {NAV_TABS.map(item => {
-            const isMed = item.id === 'medical'
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className="side-tab"
-                title={mini ? item.label : undefined}
-                aria-current={s.tab === item.id ? 'page' : undefined}
-                onClick={() => setTab(item.id)}
-              >
-                <Icon name={item.icon} size={19} />
-                <span className="hide-mini">{item.label}</span>
-                {isMed && activeMedicalCount > 0 && (
-                  <span className="side-count hide-mini num">{activeMedicalCount}</span>
-                )}
-              </button>
-            )
-          })}
+          {NAV_TABS.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              className="side-tab"
+              title={mini ? item.label : undefined}
+              aria-current={s.tab === item.id ? 'page' : undefined}
+              onClick={() => setTab(item.id)}
+            >
+              <Icon name={item.icon} size={19} />
+              <span className="hide-mini">{item.label}</span>
+            </button>
+          ))}
         </nav>
 
         <div className="sidebar-footer">
@@ -291,10 +292,9 @@ export default function App() {
           {s.tab === 'medical' && <Medical />}
           {s.tab === 'tests' && <PhysicalTests />}
           {s.tab === 'matches' && <Matches />}
-          {s.tab === 'load' && <LoadWellness />}
           {s.tab === 'rpe' && <RpePage />}
           {s.tab === 'seances' && <SeancesPage />}
-          {s.tab === 'wellness' && <WellnessPage />}
+          {s.tab === 'chat' && <Chat />}
 
           {/* Pied de page discret + modale « Infos club & staff » */}
           <footer className="app-footer">

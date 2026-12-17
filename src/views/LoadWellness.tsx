@@ -39,7 +39,6 @@ import {
   recordSrpe,
   recordWellness,
   scopedPlayers,
-  setLoadSubTab,
   setRpeSubTab,
   toast,
   toggleTrainingSessionStatus,
@@ -56,7 +55,7 @@ function heatBg(v: number): string {
   return 'var(--bad)'
 }
 
-/** Page dédiée « + Créer → RPE » : accès direct aux Données RPE et à la Saisie RPE sans quitter l'onglet. */
+/** Page unifiée « + Créer → RPE / Wellness » : Données RPE (graphique + météo terrain), Saisie RPE et Wellness (Hooper). */
 export function RpePage() {
   const {
     players,
@@ -84,21 +83,22 @@ export function RpePage() {
     <div className="stack" style={{ gap: 20 }}>
       <div className="page-header">
         <div>
-          <p className="eyebrow">Charge interne · Stockage direct Supabase</p>
-          <h1 className="page-title">RPE</h1>
+          <p className="eyebrow">Charge interne &amp; Bien-être · Stockage direct Supabase</p>
+          <h1 className="page-title">RPE / Wellness</h1>
         </div>
         <Seg
-          ariaLabel="Sous-onglets RPE"
+          ariaLabel="Sous-onglets RPE et Wellness"
           value={rpeSubTab}
           onChange={setRpeSubTab}
           options={[
             { value: 'donnees', label: 'Données RPE', count: trackedCount },
-            { value: 'saisie', label: 'Saisie RPE' }
+            { value: 'saisie', label: 'Saisie RPE' },
+            { value: 'wellness', label: 'Wellness' }
           ]}
         />
       </div>
 
-      {rpeSubTab === 'donnees' ? (
+      {rpeSubTab === 'donnees' && (
         <RpeCollectifOverview
           scoped={scoped}
           injuries={injuries}
@@ -108,11 +108,15 @@ export function RpePage() {
           teamScope={teamScope}
           onNewRpe={() => setRpeSubTab('saisie')}
         />
-      ) : (
+      )}
+
+      {rpeSubTab === 'saisie' && (
         <SrpeEntryForm prefill={srpePrefill} onConsumePrefill={clearSrpePrefill} />
       )}
 
-      <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie RPE est enregistrée directement dans Supabase." />
+      {rpeSubTab === 'wellness' && <HooperEntryForm />}
+
+      <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie RPE ou Hooper est enregistrée directement dans Supabase." />
     </div>
   )
 }
@@ -161,115 +165,6 @@ export function SeancesPage() {
       />
 
       <DemoWarningBanner text="Les séances marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle séance est enregistrée directement dans Supabase." />
-    </div>
-  )
-}
-
-/** Page dédiée « + Créer → Wellness » : Indice de Hooper & historique récent. */
-export function WellnessPage() {
-  return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">Bien-être · Indice de Hooper · Stockage direct Supabase</p>
-          <h1 className="page-title">Wellness</h1>
-        </div>
-      </div>
-
-      <HooperEntryForm />
-
-      <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie Hooper est enregistrée directement dans Supabase." />
-    </div>
-  )
-}
-
-export default function LoadWellness() {
-  const {
-    players,
-    injuries,
-    concussions,
-    srpe,
-    wellness,
-    trainingSessions,
-    teamScope,
-    loadSubTab,
-    srpePrefill
-  } = useApp()
-
-  const scoped = useMemo(() => scopedPlayers(players, teamScope), [players, teamScope])
-  const scopedIds = useMemo(() => new Set(scoped.map(p => p.id)), [scoped])
-
-  const scopedSessions = useMemo(
-    () =>
-      trainingSessions
-        .filter(s => teamScope === 'all' || s.equipeIds.includes(teamScope))
-        .sort((a, b) => b.date.localeCompare(a.date)),
-    [trainingSessions, teamScope]
-  )
-
-  const trackedCount = useMemo(() => {
-    const today = todayIso()
-    const since = addDays(today, -35)
-    const ids = new Set(
-      srpe.filter(e => scopedIds.has(e.joueurId) && e.date >= since).map(e => e.joueurId)
-    )
-    return ids.size
-  }, [srpe, scopedIds])
-
-  return (
-    <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">Charge interne, Séances & Bien-être · Stockage direct Supabase</p>
-          <h1 className="page-title">Charge & Wellness</h1>
-        </div>
-        <Seg
-          ariaLabel="Sous-onglets Charge et Wellness"
-          value={loadSubTab}
-          onChange={setLoadSubTab}
-          options={[
-            { value: 'overview', label: 'Données RPE', count: trackedCount },
-            { value: 'seances', label: 'Séances', count: scopedSessions.length },
-            { value: 'hooper', label: 'Wellness' },
-            { value: 'srpe', label: 'Saisie sRPE' }
-          ]}
-        />
-      </div>
-
-      {loadSubTab === 'overview' && (
-        <RpeCollectifOverview
-          scoped={scoped}
-          injuries={injuries}
-          concussions={concussions}
-          srpe={srpe}
-          wellness={wellness}
-          teamScope={teamScope}
-          onNewRpe={() => setLoadSubTab('srpe')}
-        />
-      )}
-
-      {loadSubTab === 'seances' && (
-        <SessionsPanel
-          sessions={scopedSessions}
-          onLogRpeFromSession={sess => {
-            goToRpe('saisie', {
-              date: sess.date,
-              typeSeance: sess.typeSeance,
-              dureeMin: sess.dureeMin,
-              rpe: Math.round(sess.rpeCible * 2) / 2,
-              note: sess.titre
-            })
-          }}
-        />
-      )}
-
-      {loadSubTab === 'hooper' && <HooperEntryForm />}
-
-      {loadSubTab === 'srpe' && (
-        <SrpeEntryForm prefill={srpePrefill} onConsumePrefill={clearSrpePrefill} />
-      )}
-
-      <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie sRPE, séance ou Hooper est enregistrée directement dans Supabase." />
     </div>
   )
 }

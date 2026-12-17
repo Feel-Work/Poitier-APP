@@ -4,6 +4,10 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type {
+  ChatChannel,
+  ChatMessage,
+  ChatPoll,
+  ChatPollOption,
   ConcussionRecord,
   DisciplineCardRecord,
   InjuryRecord,
@@ -496,12 +500,100 @@ export function rowToTrainingSession(r: Row): TrainingSession {
   }
 }
 
+export function chatChannelToRow(c: ChatChannel): Row {
+  return {
+    id: c.id,
+    nom: c.nom,
+    kind: c.kind,
+    equipe_id: c.equipeId ?? null,
+    member_player_ids: c.memberPlayerIds,
+    member_staff_names: c.memberStaffNames,
+    last_at: c.lastAt,
+    is_demo: c.isDemo,
+    updated_at: new Date().toISOString()
+  }
+}
+
+export function rowToChatChannel(r: Row): ChatChannel {
+  return {
+    id: String(r.id),
+    nom: String(r.nom || 'Groupe'),
+    kind: (r.kind as ChatChannel['kind']) || 'group',
+    equipeId: (r.equipe_id as TeamId) ?? null,
+    memberPlayerIds: Array.isArray(r.member_player_ids) ? (r.member_player_ids as string[]) : [],
+    memberStaffNames: Array.isArray(r.member_staff_names) ? (r.member_staff_names as string[]) : [],
+    lastAt: String(r.last_at || new Date().toISOString()),
+    isDemo: Boolean(r.is_demo)
+  }
+}
+
+export function chatMessageToRow(m: ChatMessage): Row {
+  return {
+    id: m.id,
+    channel_id: m.channelId,
+    author_name: m.authorName,
+    author_role: m.authorRole,
+    body: m.body,
+    created_at: m.createdAt,
+    edited: !!m.edited,
+    reactions: m.reactions ?? {},
+    is_demo: m.isDemo
+  }
+}
+
+export function rowToChatMessage(r: Row): ChatMessage {
+  return {
+    id: String(r.id),
+    channelId: String(r.channel_id),
+    authorName: String(r.author_name || 'Staff'),
+    authorRole: String(r.author_role || 'Staff'),
+    body: String(r.body || ''),
+    createdAt: String(r.created_at || new Date().toISOString()),
+    edited: Boolean(r.edited),
+    reactions: (r.reactions as Record<string, string[]>) ?? {},
+    isDemo: Boolean(r.is_demo)
+  }
+}
+
+export function chatPollToRow(p: ChatPoll): Row {
+  return {
+    id: p.id,
+    channel_id: p.channelId,
+    question: p.question,
+    date_echeance: p.dateEcheance ?? null,
+    author_name: p.authorName,
+    multiple: p.multiple,
+    closed: p.closed,
+    options: p.options,
+    created_at: p.createdAt,
+    is_demo: p.isDemo
+  }
+}
+
+export function rowToChatPoll(r: Row): ChatPoll {
+  return {
+    id: String(r.id),
+    channelId: String(r.channel_id),
+    question: String(r.question || ''),
+    dateEcheance: r.date_echeance ? String(r.date_echeance) : null,
+    authorName: String(r.author_name || 'Staff'),
+    multiple: Boolean(r.multiple),
+    closed: Boolean(r.closed),
+    options: Array.isArray(r.options) ? (r.options as ChatPollOption[]) : [],
+    createdAt: String(r.created_at || new Date().toISOString()),
+    isDemo: Boolean(r.is_demo)
+  }
+}
+
 export interface RemoteSnapshot {
   players: Player[]
   injuries: InjuryRecord[]
   concussions: ConcussionRecord[]
   disciplineCards: DisciplineCardRecord[]
   trainingSessions: TrainingSession[]
+  chatChannels: ChatChannel[]
+  chatMessages: ChatMessage[]
+  chatPolls: ChatPoll[]
   campaigns: TestCampaign[]
   testResults: TestResult[]
   lineups: MatchLineup[]
@@ -511,12 +603,15 @@ export interface RemoteSnapshot {
 
 export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
   if (!supabase) return null
-  const [p, inj, cb, dc, ts, camp, res, lin, well, srpe] = await Promise.all([
+  const [p, inj, cb, dc, ts, ch, cm, cp, camp, res, lin, well, srpe] = await Promise.all([
     supabase.from('spr_players').select('*'),
     supabase.from('spr_injuries').select('*'),
     supabase.from('spr_concussions').select('*'),
     supabase.from('spr_discipline_cards').select('*'),
     supabase.from('spr_training_sessions').select('*'),
+    supabase.from('spr_chat_channels').select('*'),
+    supabase.from('spr_chat_messages').select('*'),
+    supabase.from('spr_chat_polls').select('*'),
     supabase.from('spr_test_campaigns').select('*'),
     supabase.from('spr_test_results').select('*'),
     supabase.from('spr_match_lineups').select('*'),
@@ -534,6 +629,9 @@ export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
     concussions: (cb.data ?? []).map(r => rowToConcussion(r as Row)),
     disciplineCards: dc.error ? [] : (dc.data ?? []).map(r => rowToDisciplineCard(r as Row)),
     trainingSessions: ts.error ? [] : (ts.data ?? []).map(r => rowToTrainingSession(r as Row)),
+    chatChannels: ch.error ? [] : (ch.data ?? []).map(r => rowToChatChannel(r as Row)),
+    chatMessages: cm.error ? [] : (cm.data ?? []).map(r => rowToChatMessage(r as Row)),
+    chatPolls: cp.error ? [] : (cp.data ?? []).map(r => rowToChatPoll(r as Row)),
     campaigns: (camp.data ?? []).map(r => rowToCampaign(r as Row)),
     testResults: (res.data ?? []).map(r => rowToTestResult(r as Row)),
     lineups: (lin.data ?? []).map(r => rowToLineup(r as Row)),

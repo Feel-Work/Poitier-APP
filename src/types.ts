@@ -9,10 +9,9 @@ export type TabId =
   | 'medical'
   | 'tests'
   | 'matches'
-  | 'load'
   | 'rpe'
   | 'seances'
-  | 'wellness'
+  | 'chat'
 
 export type TeamId = 'team-f3' | 'team-exb' | 'team-f2f' | 'team-fregx'
 export type TeamScope = 'all' | TeamId
@@ -428,6 +427,64 @@ export interface MeteoPoitiers {
   etatTerrain: EtatTerrainGazon
   impactGazon: string
   days: MeteoDay[]
+}
+
+export interface MeteoHistoryDay {
+  date: string
+  tmin: number
+  tmax: number
+  tmean: number
+  pluieMm: number
+  ventKmh: number
+  rafalesKmh: number
+  code: number
+  kind: WeatherKind
+  libelle: string
+  etatTerrain: EtatTerrainGazon
+}
+
+export type ChatChannelKind = 'team' | 'group' | 'direct' | 'staff'
+
+export interface ChatChannel {
+  id: string
+  nom: string
+  kind: ChatChannelKind
+  equipeId?: TeamId | null
+  memberPlayerIds: string[]
+  memberStaffNames: string[]
+  lastAt: string
+  isDemo: boolean
+}
+
+export interface ChatMessage {
+  id: string
+  channelId: string
+  authorName: string
+  authorRole: string
+  body: string
+  createdAt: string
+  edited?: boolean
+  reactions?: Record<string, string[]>
+  isDemo: boolean
+}
+
+export interface ChatPollOption {
+  id: string
+  label: string
+  voters: string[]
+}
+
+export interface ChatPoll {
+  id: string
+  channelId: string
+  question: string
+  dateEcheance?: string | null
+  authorName: string
+  multiple: boolean
+  closed: boolean
+  options: ChatPollOption[]
+  createdAt: string
+  isDemo: boolean
 }
 
 export interface ToastItem {

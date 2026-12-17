@@ -28,7 +28,7 @@ import type {
 import { Icon, Seg, Sheet } from './ui'
 
 export const CREATE_MENU_OPTIONS: {
-  id: 'rpe' | 'seances' | 'wellness' | 'tests' | 'medical'
+  id: 'rpe' | 'seances' | 'tests' | 'medical'
   tab: TabId
   label: string
   shortDesc: string
@@ -38,8 +38,8 @@ export const CREATE_MENU_OPTIONS: {
   {
     id: 'rpe',
     tab: 'rpe',
-    label: 'RPE',
-    shortDesc: 'Données RPE (6 KPI, graphique de charge, heatmap) & saisie sRPE',
+    label: 'RPE / Wellness',
+    shortDesc: 'Données RPE (6 KPI, graphique + météo terrain), saisie sRPE & Indice de Hooper',
     icon: 'activity',
     open: () => goToRpe('donnees')
   },
@@ -50,14 +50,6 @@ export const CREATE_MENU_OPTIONS: {
     shortDesc: 'Planifier et suivre les séances terrain, physique terrain & récupération',
     icon: 'calendar',
     open: () => setTab('seances')
-  },
-  {
-    id: 'wellness',
-    tab: 'wellness',
-    label: 'Wellness',
-    shortDesc: 'Saisie et suivi Indice de Hooper (sommeil, fatigue, stress, courbatures)',
-    icon: 'heart',
-    open: () => setTab('wellness')
   },
   {
     id: 'tests',
@@ -122,7 +114,7 @@ export default function QuickCreateModal() {
     return (
       <Sheet
         title="Créer"
-        subtitle="RPE, Séances, Wellness, Tests physiques & Médical"
+        subtitle="RPE / Wellness, Séances, Tests physiques & Médical"
         onClose={close}
       >
         <div className="qc-menu-list">

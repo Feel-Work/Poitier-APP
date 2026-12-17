@@ -10,6 +10,9 @@ import {
   todayIso
 } from '../constants'
 import type {
+  ChatChannel,
+  ChatMessage,
+  ChatPoll,
   ClassementRow,
   ConcussionRecord,
   DisciplineCardRecord,
@@ -403,6 +406,135 @@ export function buildDemoTrainingSessions(): TrainingSession[] {
       isDemo: true
     }
   ]
+}
+
+export function buildDemoChat(): {
+  channels: ChatChannel[]
+  messages: ChatMessage[]
+  polls: ChatPoll[]
+} {
+  const now = Date.now()
+  const isoAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+
+  const f3Ids = PLAYERS_SEED.filter(p => p.equipeIds.includes('team-f3')).map(p => p.id)
+  const exbIds = PLAYERS_SEED.filter(p => p.equipeIds.includes('team-exb')).map(p => p.id)
+  const f2fIds = PLAYERS_SEED.filter(p => p.equipeIds.includes('team-f2f')).map(p => p.id)
+  const fregxIds = PLAYERS_SEED.filter(p => p.equipeIds.includes('team-fregx')).map(p => p.id)
+  const staffNames = STAFF_SEED.filter(s => s.nomComplet).map(s => s.nomComplet as string)
+
+  const channels: ChatChannel[] = [
+    {
+      id: 'chat-team-f3',
+      nom: 'Fédérale 3 · Groupe Senior',
+      kind: 'team',
+      equipeId: 'team-f3',
+      memberPlayerIds: f3Ids,
+      memberStaffNames: staffNames.slice(0, 4),
+      lastAt: isoAgo(18),
+      isDemo: true
+    },
+    {
+      id: 'chat-staff',
+      nom: 'Staff SPR · Coordination',
+      kind: 'staff',
+      equipeId: null,
+      memberPlayerIds: [],
+      memberStaffNames: staffNames,
+      lastAt: isoAgo(52),
+      isDemo: true
+    },
+    {
+      id: 'chat-team-f2f',
+      nom: 'Mandragores F2',
+      kind: 'team',
+      equipeId: 'team-f2f',
+      memberPlayerIds: f2fIds,
+      memberStaffNames: staffNames.slice(0, 3),
+      lastAt: isoAgo(140),
+      isDemo: true
+    },
+    {
+      id: 'chat-team-exb',
+      nom: 'Excellence B',
+      kind: 'team',
+      equipeId: 'team-exb',
+      memberPlayerIds: exbIds,
+      memberStaffNames: staffNames.slice(0, 3),
+      lastAt: isoAgo(320),
+      isDemo: true
+    },
+    {
+      id: 'chat-team-fregx',
+      nom: 'Féminines à X',
+      kind: 'team',
+      equipeId: 'team-fregx',
+      memberPlayerIds: fregxIds,
+      memberStaffNames: staffNames.slice(0, 2),
+      lastAt: isoAgo(480),
+      isDemo: true
+    }
+  ]
+
+  const messages: ChatMessage[] = [
+    {
+      id: 'demo-msg-1',
+      channelId: 'chat-team-f3',
+      authorName: 'Staff SPR',
+      authorRole: 'Staff',
+      body: 'Rendez-vous demain 19h15 au Stade Paul-Rébeilleau. Pensez aux crampons vissés, le gazon risque d’être souple.',
+      createdAt: isoAgo(95),
+      reactions: { '👍': ['Staff SPR', 'Capitaine'] },
+      isDemo: true
+    },
+    {
+      id: 'demo-msg-2',
+      channelId: 'chat-team-f3',
+      authorName: 'Staff SPR',
+      authorRole: 'Prépa',
+      body: 'Pensez à valider votre Hooper + RPE juste après la séance pour suivre la charge avant Puilboreau.',
+      createdAt: isoAgo(18),
+      isDemo: true
+    },
+    {
+      id: 'demo-msg-3',
+      channelId: 'chat-staff',
+      authorName: 'Dr Alain Verneau',
+      authorRole: 'Médical',
+      body: 'Point médical mis à jour dans l’onglet Médical : 2 joueurs en réathlé terrain, protocoles suivis.',
+      createdAt: isoAgo(52),
+      isDemo: true
+    },
+    {
+      id: 'demo-msg-4',
+      channelId: 'chat-team-f2f',
+      authorName: 'Staff SPR',
+      authorRole: 'Staff',
+      body: 'Séance vitesse & jeu à effectif réduit prévue à la Plaine de Jeux des Sablons (Terrain 1).',
+      createdAt: isoAgo(140),
+      isDemo: true
+    }
+  ]
+
+  const polls: ChatPoll[] = [
+    {
+      id: 'demo-poll-1',
+      channelId: 'chat-team-f3',
+      question: 'Présence entraînement collectif — demain 19h30 (Stade Paul-Rébeilleau)',
+      dateEcheance: addDays(todayIso(), 1),
+      authorName: 'Staff SPR',
+      multiple: false,
+      closed: false,
+      options: [
+        { id: 'opt-1', label: 'Présent', voters: ['Staff SPR', 'Capitaine', 'Vice-capitaine'] },
+        { id: 'opt-2', label: 'Absent', voters: [] },
+        { id: 'opt-3', label: 'Incertain / Retard', voters: ['Joueur démo'] }
+      ],
+      createdAt: isoAgo(40),
+      isDemo: true
+    }
+  ]
+
+  return { channels, messages, polls }
 }
 
 // Prépare une feuille de match initiale (ex. prochain match Fédérale 3 Poule 14 : 10/01/2027 vs RC Puilboreau)

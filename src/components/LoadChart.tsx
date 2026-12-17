@@ -1,12 +1,20 @@
 // Graphique de charge modifiable — Stade Poitevin Rugby (2026-2027)
 // Courbes composables : charge du jour, aiguë, chronique, ratio ACWR, RPE, durée,
-// monotonie, contrainte, et bien-être Hooper (sommeil, fatigue, stress, courbatures).
-// Portée adaptable : Équipe, Poste ou Joueur. Survol/toucher = détail du jour.
+// monotonie, contrainte, bien-être Hooper (sommeil, fatigue, stress, courbatures)
+// + Météo & État du terrain par jour (Poitiers / Stade Paul-Rébeilleau : température, pluie, gazon).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, fmtDateShort, todayIso } from '../constants'
 import { fmtDec, fosterUA, snapshotFromSorted } from '../lib/loadEngine'
-import type { InjuryRecord, Player, SrpeEntry, WellnessEntry } from '../types'
+import { fallbackMeteoHistory, fetchPoitiersMeteoHistory } from '../lib/meteo'
+import type {
+  EtatTerrainGazon,
+  InjuryRecord,
+  MeteoHistoryDay,
+  Player,
+  SrpeEntry,
+  WellnessEntry
+} from '../types'
 import { Seg } from './ui'
 
 type SeriesKey =
@@ -22,8 +30,10 @@ type SeriesKey =
   | 'fatigue'
   | 'stress'
   | 'courbatures'
+  | 'temp'
+  | 'pluie'
 
-type AxisKind = 'ua' | 'ratio' | 'rpe' | 'min' | 'strain' | 'well'
+type AxisKind = 'ua' | 'ratio' | 'rpe' | 'strain' | 'min' | 'well' | 'temp' | 'rain'
 
 interface SeriesDef {
   k: SeriesKey
@@ -151,16 +161,36 @@ export const LOAD_SERIES: SeriesDef[] = [
     nd: 1,
     dash: '2 3',
     desc: 'Hooper Courbatures (1 = aucune → 7 = intenses)'
+  },
+  {
+    k: 'temp',
+    label: 'Température',
+    color: '#F97316',
+    ax: 'temp',
+    unit: '°C',
+    nd: 1,
+    dash: '4 3',
+    desc: 'Température moyenne quotidienne à Poitiers (°C)'
+  },
+  {
+    k: 'pluie',
+    label: 'Pluie',
+    color: 'var(--blue-ink)',
+    ax: 'rain',
+    unit: 'mm',
+    nd: 1,
+    desc: 'Précipitations quotidiennes à Poitiers (mm)'
   }
 ]
 
-const AX_ORDER: AxisKind[] = ['ua', 'ratio', 'rpe', 'strain', 'min', 'well']
+const AX_ORDER: AxisKind[] = ['ua', 'ratio', 'rpe', 'temp', 'rain', 'strain', 'min', 'well']
 
-const PRESETS: [string, SeriesKey[]][] = [
-  ['Aiguë / chronique', ['load', 'acute', 'chronic', 'acwr']],
-  ['RPE', ['rpe', 'load']],
-  ['Monotonie', ['load', 'monotony', 'strain']],
-  ['Bien-être (Hooper)', ['rpe', 'sommeil', 'fatigue', 'stress', 'courbatures']]
+const PRESETS: [string, SeriesKey[], boolean][] = [
+  ['Aiguë / chronique', ['load', 'acute', 'chronic', 'acwr'], false],
+  ['RPE', ['rpe', 'load'], false],
+  ['Météo & Charge', ['load', 'rpe', 'temp', 'pluie'], true],
+  ['Monotonie', ['load', 'monotony', 'strain'], false],
+  ['Bien-être (Hooper)', ['rpe', 'sommeil', 'fatigue', 'stress', 'courbatures'], false]
 ]
 
 const PERIODS = [28, 42, 56, 84]
@@ -188,12 +218,20 @@ function fmtVal(x: number, nd: number): string {
   return nd === 0 ? Math.round(x).toLocaleString('fr-FR') : fmtDec(x, nd)
 }
 
+function terrainColor(etat: EtatTerrainGazon): string {
+  if (etat === 'Gel / Vigilance') return 'var(--under)'
+  if (etat === 'Humide / Lourd') return 'var(--blue)'
+  if (etat === 'Souple') return 'var(--warn)'
+  return 'var(--ok)'
+}
+
 function computePoints(
   entries: SrpeEntry[],
   wellness: WellnessEntry[],
   players: Player[],
   days: string[],
-  zero: boolean
+  zero: boolean,
+  meteoByDate: Record<string, MeteoHistoryDay>
 ) {
   const ids = new Set(players.map(p => p.id))
   const srpeByPlayer = new Map<string, SrpeEntry[]>()
@@ -215,7 +253,7 @@ function computePoints(
 
   return days.map(day => {
     const v: Partial<Record<SeriesKey, number>> = {}
-    const acc: Record<SeriesKey, number[]> = {
+    const acc: Record<Exclude<SeriesKey, 'temp' | 'pluie'>, number[]> = {
       load: [],
       acute: [],
       chronic: [],
@@ -228,6 +266,12 @@ function computePoints(
       fatigue: [],
       stress: [],
       courbatures: []
+    }
+
+    const wx = meteoByDate[day] ?? null
+    if (wx) {
+      v.temp = wx.tmean
+      v.pluie = wx.pluieMm
     }
 
     let anySrpe = false
@@ -263,15 +307,11 @@ function computePoints(
       })
     }
 
-    if (!anySrpe && !wDay.length) {
-      return { day, v, n: 0 }
-    }
-
-    for (const k of Object.keys(acc) as SeriesKey[]) {
+    for (const k of Object.keys(acc) as (keyof typeof acc)[]) {
       if (acc[k].length) v[k] = mean(acc[k])
     }
 
-    return { day, v, n: Math.max(acc.load.length, wDay.length) }
+    return { day, v, n: Math.max(acc.load.length, wDay.length), wx }
   })
 }
 
@@ -310,12 +350,36 @@ export default function LoadChart({
     return PRESETS[0][1]
   })
 
+  const [showMeteo, setShowMeteo] = useState<boolean>(() => {
+    const saved = storeLocal(`${storageKey}-wx`)
+    return saved === null ? true : saved === '1'
+  })
+
   const [ownPeriod, setOwnPeriod] = useState(() => Number(storeLocal(`${storageKey}-j`)) || 42)
   const nDays = period ?? ownPeriod
+
+  // Historique météo Poitiers (fallback immédiat puis mise à jour Open-Meteo)
+  const [meteoByDate, setMeteoByDate] = useState<Record<string, MeteoHistoryDay>>(() =>
+    fallbackMeteoHistory(refDate, 92)
+  )
+
+  useEffect(() => {
+    let active = true
+    void fetchPoitiersMeteoHistory(refDate, 92).then(data => {
+      if (active) setMeteoByDate(data)
+    })
+    return () => {
+      active = false
+    }
+  }, [refDate])
 
   useEffect(() => {
     storeLocal(storageKey, JSON.stringify(on))
   }, [storageKey, on])
+
+  useEffect(() => {
+    storeLocal(`${storageKey}-wx`, showMeteo ? '1' : '0')
+  }, [storageKey, showMeteo])
 
   const toggle = (k: SeriesKey) => {
     setOn(list =>
@@ -331,8 +395,8 @@ export default function LoadChart({
   )
 
   const pts = useMemo(
-    () => computePoints(entries, wellness, players, days, zero),
-    [entries, wellness, players, days, zero]
+    () => computePoints(entries, wellness, players, days, zero, meteoByDate),
+    [entries, wellness, players, days, zero, meteoByDate]
   )
 
   const hasData = pts.some(x => x.n > 0)
@@ -349,7 +413,7 @@ export default function LoadChart({
     return () => ro.disconnect()
   }, [hasData])
 
-  const H = W >= 640 ? 290 : 235
+  const H = W >= 640 ? 296 : 242
   const [hi, setHi] = useState<number | null>(null)
 
   const activeSeries = LOAD_SERIES.filter(s => on.includes(s.k))
@@ -366,21 +430,28 @@ export default function LoadChart({
         .filter((y): y is number => y !== undefined)
     )
     const maxVal = vals.length ? Math.max(...vals) : 1
-    scales.set(
-      a,
-      a === 'rpe'
-        ? { min: 0, max: 10 }
-        : a === 'well'
-        ? { min: 1, max: 7 }
-        : a === 'ratio'
-        ? { min: 0, max: Math.max(2, Math.ceil(maxVal * 2) / 2) }
-        : { min: 0, max: niceMax(maxVal * 1.1) }
-    )
+    const minVal = vals.length ? Math.min(...vals) : 0
+    if (a === 'rpe') {
+      scales.set(a, { min: 0, max: 10 })
+    } else if (a === 'well') {
+      scales.set(a, { min: 1, max: 7 })
+    } else if (a === 'ratio') {
+      scales.set(a, { min: 0, max: Math.max(2, Math.ceil(maxVal * 2) / 2) })
+    } else if (a === 'temp') {
+      scales.set(a, {
+        min: Math.min(0, Math.floor(minVal - 2)),
+        max: Math.max(15, Math.ceil(maxVal + 3))
+      })
+    } else if (a === 'rain') {
+      scales.set(a, { min: 0, max: Math.max(10, niceMax(maxVal * 1.15)) })
+    } else {
+      scales.set(a, { min: 0, max: niceMax(maxVal * 1.1) })
+    }
   }
 
   const L = leftAxis ? 42 : 12
   const R = rightAxis ? 40 : 12
-  const T = 16
+  const T = showMeteo ? 24 : 16
   const B = 26
   const bw = (W - L - R) / Math.max(1, days.length)
   const X = (i: number) => L + (i + 0.5) * bw
@@ -391,6 +462,8 @@ export default function LoadChart({
 
   const tickFmt = (a: AxisKind, v: number) => {
     if (a === 'ratio') return fmtDec(v, 1)
+    if (a === 'temp') return `${Math.round(v)}°`
+    if (a === 'rain') return `${Math.round(v)}mm`
     if (a === 'strain' || a === 'ua') {
       return v >= 1000 ? `${fmtDec(v / 1000, v % 1000 ? 1 : 0)}k` : String(Math.round(v))
     }
@@ -412,7 +485,8 @@ export default function LoadChart({
     const rect = el.getBoundingClientRect()
     const x = (clientX - rect.left) * (W / rect.width)
     let i = Math.max(0, Math.min(days.length - 1, Math.floor((x - L) / bw)))
-    if (!pts[i]?.n) {
+    // Si météo active, chaque jour est lisible même sans séance (sinon on accroche au jour de séance le plus proche)
+    if (!showMeteo && !pts[i]?.n) {
       for (let d = 1; d < days.length; d++) {
         if (pts[i - d]?.n) {
           i -= d
@@ -424,7 +498,7 @@ export default function LoadChart({
         }
       }
     }
-    setHi(pts[i]?.n ? i : null)
+    setHi(showMeteo || pts[i]?.n ? i : null)
   }
 
   const cur = hi !== null ? pts[hi] : null
@@ -434,7 +508,7 @@ export default function LoadChart({
       {/* Presets rapides */}
       <div className="row-between" style={{ gap: 10 }}>
         <div className="chip-group" role="group" aria-label="Graphiques prêts à l’emploi">
-          {PRESETS.map(([lbl, ks]) => {
+          {PRESETS.map(([lbl, ks, wxOn]) => {
             const active = ks.length === on.length && ks.every(k => on.includes(k))
             return (
               <button
@@ -442,7 +516,10 @@ export default function LoadChart({
                 type="button"
                 className="chip"
                 aria-pressed={active}
-                onClick={() => setOn(LOAD_SERIES.filter(s => ks.includes(s.k)).map(s => s.k))}
+                onClick={() => {
+                  setOn(LOAD_SERIES.filter(s => ks.includes(s.k)).map(s => s.k))
+                  if (wxOn) setShowMeteo(true)
+                }}
               >
                 {lbl}
               </button>
@@ -463,15 +540,27 @@ export default function LoadChart({
         )}
       </div>
 
-      {/* Sélecteur composable des courbes */}
+      {/* Sélecteur composable des courbes + Météo & État du terrain */}
       <details className="lc-pick" open>
         <summary>
           <span>Compose ton graphique</span>
           <small className="num">
             {activeSeries.length} courbe{activeSeries.length > 1 ? 's' : ''}
+            {showMeteo ? ' · Météo terrain ON' : ''}
           </small>
         </summary>
-        <div className="lc-series" role="group" aria-label="Courbes affichées">
+        <div className="lc-series" role="group" aria-label="Courbes et filtres affichés">
+          <button
+            type="button"
+            className="lc-chip"
+            aria-pressed={showMeteo}
+            title="Affiche l’état du terrain (sec, souple, humide/lourd, gel) et la météo quotidienne Poitiers sur chaque jour"
+            onClick={() => setShowMeteo(m => !m)}
+          >
+            <i style={{ background: 'var(--blue-ink)', borderRadius: 3, height: 8 }} />
+            Météo &amp; État terrain
+          </button>
+
           {LOAD_SERIES.map(s => (
             <button
               key={s.k}
@@ -495,12 +584,12 @@ export default function LoadChart({
       </details>
 
       {/* Zone graphique SVG */}
-      {!hasData ? (
+      {!hasData && !showMeteo ? (
         <div className="empty-state">
           Aucune donnée RPE ou Hooper sur les {nDays} derniers jours
           {scopeLabel ? ` (${scopeLabel})` : ''}.
         </div>
-      ) : activeSeries.length === 0 ? (
+      ) : activeSeries.length === 0 && !showMeteo ? (
         <div className="empty-state">Sélectionnez au moins une courbe ci-dessus.</div>
       ) : (
         <div className="lc-box" ref={wrapRef}>
@@ -522,6 +611,38 @@ export default function LoadChart({
               if (e.pointerType === 'mouse') setHi(null)
             }}
           >
+            {/* Bandeau Météo & État du terrain par jour (en haut + léger voile sur jours lourds/gel) */}
+            {showMeteo &&
+              pts.map((pt, i) => {
+                if (!pt.wx) return null
+                const c = terrainColor(pt.wx.etatTerrain)
+                const heavy =
+                  pt.wx.etatTerrain === 'Humide / Lourd' || pt.wx.etatTerrain === 'Gel / Vigilance'
+                return (
+                  <g key={`wx-${pt.day}`}>
+                    {heavy && (
+                      <rect
+                        x={L + i * bw}
+                        y={T}
+                        width={bw}
+                        height={H - T - B}
+                        fill={c}
+                        opacity={0.075}
+                      />
+                    )}
+                    <rect
+                      x={L + i * bw + 0.5}
+                      y={6}
+                      width={Math.max(1.5, bw - 1)}
+                      height={7}
+                      rx={2}
+                      fill={c}
+                      opacity={hi === i ? 1 : 0.72}
+                    />
+                  </g>
+                )
+              })}
+
             {/* Bandes blessures */}
             {injuryBands.map((b, k) => (
               <g key={k}>
@@ -661,11 +782,26 @@ export default function LoadChart({
                   })
                 )}
               </b>
-              {players.length > 1 && (
+
+              {showMeteo && cur.wx && (
+                <div className="lc-tip-wx">
+                  <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
+                    <i style={{ background: terrainColor(cur.wx.etatTerrain) }} />
+                    {cur.wx.libelle} · {cur.wx.tmin}°/{cur.wx.tmax}°C
+                  </span>
+                  <small className="num">
+                    Terrain : <strong style={{ color: terrainColor(cur.wx.etatTerrain) }}>{cur.wx.etatTerrain}</strong>
+                    {cur.wx.pluieMm > 0 ? ` · ${fmtDec(cur.wx.pluieMm, 1)} mm` : ''} · Vent {cur.wx.ventKmh} km/h
+                  </small>
+                </div>
+              )}
+
+              {players.length > 1 && cur.n > 0 && (
                 <small className="num">
                   {cur.n} joueur{cur.n > 1 ? 's' : ''} · moyenne
                 </small>
               )}
+
               {activeSeries.map(s =>
                 cur.v[s.k] === undefined ? null : (
                   <span key={s.k}>
@@ -683,38 +819,59 @@ export default function LoadChart({
         </div>
       )}
 
-      {/* Légende transparente */}
-      {hasData && activeSeries.length > 0 && (
-        <p className="small muted" style={{ margin: 0 }}>
-          {leftAxis && (
-            <>
-              À gauche :{' '}
-              {activeSeries
-                .filter(s => s.ax === leftAxis)
-                .map(s => s.label.toLowerCase())
-                .join(', ')}
-              {leftAxis === 'ua' || leftAxis === 'strain' ? ' (UA)' : ''}.{' '}
-            </>
-          )}
-          {rightAxis && (
-            <>
-              À droite :{' '}
-              {activeSeries
-                .filter(s => s.ax === rightAxis)
-                .map(s => s.label.toLowerCase())
-                .join(', ')}
-              {rightAxis === 'ua' || rightAxis === 'strain' ? ' (UA)' : ''}.{' '}
-            </>
-          )}
-          {axes.length > 2 && (
-            <>Les autres courbes ont leur propre échelle : survolez ou touchez le graphique. </>
-          )}
-          {on.includes('acwr') && <>Bande verte : ACWR optimal (0,80–1,30). </>}
-          {injuryBands.length > 0 && <>Bande rouge : période de blessure. </>}
-          {zero && <>Jours sans saisie comptés à 0. </>}
-          {players.length > 1 && <>Moyenne des joueurs présents sur le périmètre filtré.</>}
-        </p>
-      )}
+      {/* Légende météo terrain + axes */}
+      <div className="stack" style={{ gap: 6 }}>
+        {showMeteo && (
+          <div className="heat-leg small muted">
+            <span>
+              <strong>Terrain (bande haut) :</strong>
+            </span>
+            <span>
+              <i style={{ background: 'var(--ok)' }} /> Sec / Rapide
+            </span>
+            <span>
+              <i style={{ background: 'var(--warn)' }} /> Souple
+            </span>
+            <span>
+              <i style={{ background: 'var(--blue)' }} /> Humide / Lourd
+            </span>
+            <span>
+              <i style={{ background: 'var(--under)' }} /> Gel / Vigilance
+            </span>
+          </div>
+        )}
+
+        {activeSeries.length > 0 && (
+          <p className="small muted" style={{ margin: 0 }}>
+            {leftAxis && (
+              <>
+                À gauche :{' '}
+                {activeSeries
+                  .filter(s => s.ax === leftAxis)
+                  .map(s => s.label.toLowerCase())
+                  .join(', ')}
+                {leftAxis === 'ua' || leftAxis === 'strain' ? ' (UA)' : ''}.{' '}
+              </>
+            )}
+            {rightAxis && (
+              <>
+                À droite :{' '}
+                {activeSeries
+                  .filter(s => s.ax === rightAxis)
+                  .map(s => s.label.toLowerCase())
+                  .join(', ')}
+                {rightAxis === 'ua' || rightAxis === 'strain' ? ' (UA)' : ''}.{' '}
+              </>
+            )}
+            {axes.length > 2 && (
+              <>Les autres courbes ont leur propre échelle : survolez ou touchez le graphique. </>
+            )}
+            {on.includes('acwr') && <>Bande verte : ACWR optimal (0,80–1,30). </>}
+            {injuryBands.length > 0 && <>Bande rouge : période de blessure. </>}
+            {zero && <>Jours sans saisie comptés à 0. </>}
+          </p>
+        )}
+      </div>
     </div>
   )
 }

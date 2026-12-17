@@ -175,11 +175,50 @@ create table if not exists public.spr_training_sessions (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.spr_chat_channels (
+  id text primary key,
+  nom text not null,
+  kind text not null check (kind in ('team', 'group', 'direct', 'staff')),
+  equipe_id text,
+  member_player_ids text[] not null default '{}',
+  member_staff_names text[] not null default '{}',
+  last_at timestamptz not null default now(),
+  is_demo boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.spr_chat_messages (
+  id text primary key,
+  channel_id text not null references public.spr_chat_channels(id) on delete cascade,
+  author_name text not null,
+  author_role text not null default 'Staff',
+  body text not null,
+  created_at timestamptz not null default now(),
+  edited boolean not null default false,
+  reactions jsonb not null default '{}'::jsonb,
+  is_demo boolean not null default false
+);
+
+create table if not exists public.spr_chat_polls (
+  id text primary key,
+  channel_id text not null references public.spr_chat_channels(id) on delete cascade,
+  question text not null,
+  date_echeance text,
+  author_name text not null,
+  multiple boolean not null default false,
+  closed boolean not null default false,
+  options jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  is_demo boolean not null default false
+);
+
 -- Index opérationnels
 create index if not exists idx_spr_injuries_joueur on public.spr_injuries(joueur_id);
 create index if not exists idx_spr_concussions_joueur on public.spr_concussions(joueur_id);
 create index if not exists idx_spr_discipline_cards_joueur on public.spr_discipline_cards(joueur_id, date_match desc);
 create index if not exists idx_spr_training_sessions_date on public.spr_training_sessions(date desc);
+create index if not exists idx_spr_chat_messages_channel on public.spr_chat_messages(channel_id, created_at);
+create index if not exists idx_spr_chat_polls_channel on public.spr_chat_polls(channel_id, created_at);
 create index if not exists idx_spr_test_results_campagne on public.spr_test_results(campagne_id);
 create index if not exists idx_spr_test_results_joueur on public.spr_test_results(joueur_id);
 create index if not exists idx_spr_wellness_joueur_date on public.spr_wellness_entries(joueur_id, date desc);
@@ -191,6 +230,9 @@ alter table public.spr_injuries enable row level security;
 alter table public.spr_concussions enable row level security;
 alter table public.spr_discipline_cards enable row level security;
 alter table public.spr_training_sessions enable row level security;
+alter table public.spr_chat_channels enable row level security;
+alter table public.spr_chat_messages enable row level security;
+alter table public.spr_chat_polls enable row level security;
 alter table public.spr_test_campaigns enable row level security;
 alter table public.spr_test_results enable row level security;
 alter table public.spr_match_lineups enable row level security;
@@ -207,6 +249,9 @@ begin
     'spr_concussions',
     'spr_discipline_cards',
     'spr_training_sessions',
+    'spr_chat_channels',
+    'spr_chat_messages',
+    'spr_chat_polls',
     'spr_test_campaigns',
     'spr_test_results',
     'spr_match_lineups',

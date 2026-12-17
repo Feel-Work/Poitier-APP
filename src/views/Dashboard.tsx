@@ -16,6 +16,7 @@ import {
   META_INFO
 } from '../lib/seed'
 import {
+  goToRpe,
   goToSquadWithStatus,
   openPlayerSheet,
   scopedPlayers,
@@ -323,7 +324,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
         {/* Colonne droite : 3 anneaux + 4 compteurs disponibilité cliquables → Effectif + Carrousel Où en sont-ils */}
         <div className="d-col">
           <div className="grid-3">
-            <button type="button" className="card tap" style={{ padding: 14, gap: 10 }} onClick={() => setTab('load')}>
+            <button type="button" className="card tap" style={{ padding: 14, gap: 10 }} onClick={() => goToRpe('wellness')}>
               <div className="row-between" style={{ width: '100%', alignItems: 'flex-start' }}>
                 <Ring value={hooperAnswered / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--primary)">
                   <span className="num">{hooperAnswered}</span>
@@ -336,7 +337,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
               </div>
             </button>
 
-            <button type="button" className="card tap" style={{ padding: 14, gap: 10 }} onClick={() => setTab('load')}>
+            <button type="button" className="card tap" style={{ padding: 14, gap: 10 }} onClick={() => goToRpe('donnees')}>
               <div className="row-between" style={{ width: '100%', alignItems: 'flex-start' }}>
                 <Ring value={srpeTracked / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--ok)">
                   <span className="num">{srpeTracked}</span>

@@ -16,9 +16,8 @@ import type {
 export const NAV_TABS: { id: TabId; label: string; shortLabel: string; icon: string }[] = [
   { id: 'dashboard', label: 'Tableau de bord', shortLabel: 'Accueil', icon: 'home' },
   { id: 'squad', label: 'Effectif', shortLabel: 'Effectif', icon: 'users' },
-  { id: 'medical', label: 'Médical', shortLabel: 'Médical', icon: 'medical' },
   { id: 'matches', label: 'Matchs', shortLabel: 'Matchs', icon: 'trophy' },
-  { id: 'load', label: 'Charge & Wellness', shortLabel: 'Charge', icon: 'activity' }
+  { id: 'chat', label: 'Chat', shortLabel: 'Chat', icon: 'message' }
 ]
 
 export const POSTES_RUGBY: { poste: string; ligne: LigneRugby }[] = [

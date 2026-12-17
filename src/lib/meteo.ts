@@ -3,7 +3,14 @@
 // pour le panneau météo coulissant optionnel dans la barre latérale gauche.
 
 import { addDays, todayIso } from '../constants'
-import type { EtatTerrainGazon, MeteoDay, MeteoHour, MeteoPoitiers, WeatherKind } from '../types'
+import type {
+  EtatTerrainGazon,
+  MeteoDay,
+  MeteoHistoryDay,
+  MeteoHour,
+  MeteoPoitiers,
+  WeatherKind
+} from '../types'
 import { CLUB_INFO } from './seed'
 
 function evaluateGazonNaturel(
@@ -305,5 +312,147 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
     return result
   } catch {
     return fallbackMeteo()
+  }
+}
+
+// ---------- Historique météo quotidien Poitiers (90 derniers jours) pour le Graphique de charge ----------
+
+const HISTORY_CACHE_KEY = 'spr.meteo.history.poitiers.v1'
+
+function dateHash(iso: string): number {
+  let h = 2166136261
+  for (let i = 0; i < iso.length; i++) {
+    h ^= iso.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return Math.abs(h)
+}
+
+/** Fallback saisonnier réaliste pour Poitiers (Vienne) si Open-Meteo est indisponible. */
+export function fallbackMeteoHistory(refDate = todayIso(), pastDays = 92): Record<string, MeteoHistoryDay> {
+  const map: Record<string, MeteoHistoryDay> = {}
+  // Moyennes mensuelles Poitiers (°C min / max)
+  const monthTemps: [number, number][] = [
+    [2, 8], [2, 10], [4, 13], [6, 16], [10, 20], [13, 24],
+    [15, 26], [15, 26], [12, 22], [9, 17], [5, 12], [3, 9]
+  ]
+
+  for (let i = pastDays; i >= 0; i--) {
+    const date = addDays(refDate, -i)
+    const m = Math.max(0, Math.min(11, Number(date.slice(5, 7)) - 1))
+    const h = dateHash(date)
+    const [bMin, bMax] = monthTemps[m]
+    const shift = (h % 7) - 3
+    const tmin = Math.round(bMin + shift)
+    const tmax = Math.max(tmin + 3, Math.round(bMax + shift))
+    const tmean = Math.round(((tmin + tmax) / 2) * 10) / 10
+
+    const rainRoll = (h >> 4) % 10
+    const isWinter = m <= 2 || m >= 10
+    let code = 2
+    let pluieMm = 0
+    if (rainRoll === 0 || (isWinter && rainRoll === 1)) {
+      code = 63
+      pluieMm = Math.round((4 + ((h >> 8) % 90) / 10) * 10) / 10
+    } else if (rainRoll <= 3) {
+      code = 61
+      pluieMm = Math.round((0.6 + ((h >> 8) % 24) / 10) * 10) / 10
+    } else if (rainRoll <= 5) {
+      code = 3
+    } else if (rainRoll === 6 && isWinter) {
+      code = 45
+    } else {
+      code = 1
+    }
+
+    const ventKmh = 10 + ((h >> 12) % 24)
+    const rafalesKmh = ventKmh + 10 + ((h >> 16) % 16)
+    const info = meteoInfo(code)
+    const gazon = evaluateGazonNaturel(tmin <= 1 ? tmin : tmean, pluieMm, ventKmh, rafalesKmh)
+
+    map[date] = {
+      date,
+      tmin,
+      tmax,
+      tmean,
+      pluieMm,
+      ventKmh,
+      rafalesKmh,
+      code,
+      kind: info.kind,
+      libelle: info.libelle,
+      etatTerrain: gazon.etatTerrain
+    }
+  }
+  return map
+}
+
+export async function fetchPoitiersMeteoHistory(
+  refDate = todayIso(),
+  pastDays = 92
+): Promise<Record<string, MeteoHistoryDay>> {
+  try {
+    const cachedRaw = sessionStorage.getItem(HISTORY_CACHE_KEY)
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw) as { fetchedAt: number; data: Record<string, MeteoHistoryDay> }
+      if (Date.now() - cached.fetchedAt < 30 * 60 * 1000 && Object.keys(cached.data).length >= 30) {
+        return cached.data
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+
+  const { latitude, longitude } = CLUB_INFO.stadePrincipal.meteo
+  const url =
+    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max` +
+    `&timezone=Europe%2FParis&past_days=${Math.min(92, pastDays)}&forecast_days=1`
+
+  try {
+    const res = await fetch(url)
+    if (!res.ok) return fallbackMeteoHistory(refDate, pastDays)
+    const json = await res.json()
+    const daily = json?.daily
+    if (!Array.isArray(daily?.time) || !daily.time.length) {
+      return fallbackMeteoHistory(refDate, pastDays)
+    }
+
+    const map: Record<string, MeteoHistoryDay> = fallbackMeteoHistory(refDate, pastDays)
+    for (let i = 0; i < daily.time.length; i++) {
+      const date = String(daily.time[i])
+      const code = Number(daily.weather_code?.[i] ?? 2)
+      const tmin = Math.round(Number(daily.temperature_2m_min?.[i] ?? 5))
+      const tmax = Math.round(Number(daily.temperature_2m_max?.[i] ?? 12))
+      const tmean = Math.round(((tmin + tmax) / 2) * 10) / 10
+      const pluieMm = Math.round(Number(daily.precipitation_sum?.[i] ?? 0) * 10) / 10
+      const ventKmh = Math.round(Number(daily.wind_speed_10m_max?.[i] ?? 14))
+      const rafalesKmh = Math.round(Number(daily.wind_gusts_10m_max?.[i] ?? 24))
+      const info = meteoInfo(code)
+      const gazon = evaluateGazonNaturel(tmin <= 1 ? tmin : tmean, pluieMm, ventKmh, rafalesKmh)
+
+      map[date] = {
+        date,
+        tmin,
+        tmax,
+        tmean,
+        pluieMm,
+        ventKmh,
+        rafalesKmh,
+        code,
+        kind: info.kind,
+        libelle: info.libelle,
+        etatTerrain: gazon.etatTerrain
+      }
+    }
+
+    try {
+      sessionStorage.setItem(HISTORY_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), data: map }))
+    } catch {
+      /* ignore */
+    }
+    return map
+  } catch {
+    return fallbackMeteoHistory(refDate, pastDays)
   }
 }
