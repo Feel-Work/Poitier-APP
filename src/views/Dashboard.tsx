@@ -3,7 +3,6 @@
 // alertes conditionnelles, carrousel Où en sont-ils et carte Prochain match.
 
 import { useRef } from 'react'
-import logoCrest from '../assets/logo-spr-2021.webp'
 import { WeatherGlyph } from '../components/MeteoCard'
 import { Avatar, DemoBadge, DemoWarningBanner, Fold, Icon, Ring, StatusPill } from '../components/ui'
 import { fmtDateShort, nf, PHASES_BLESSURE } from '../constants'
@@ -97,7 +96,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
     <div className="stack" style={{ gap: 22 }}>
       {/* En-tête équipe + compétition/poule + filigrane très discret (3.8 %) de La Grand'Goule */}
       <section className="card hero-banner" style={{ gap: 12 }}>
-        <img src={logoCrest} alt="" aria-hidden="true" className="hero-watermark" />
         <div className="page-header" style={{ position: 'relative', zIndex: 1 }}>
           <div>
             <p className="eyebrow">

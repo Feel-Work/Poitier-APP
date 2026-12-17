@@ -10,7 +10,6 @@ import PlayerSheet from './components/PlayerSheet'
 import ScopeBar from './components/ScopeBar'
 import { Icon, Toasts } from './components/ui'
 import { NAV_TABS } from './constants'
-import { fmtEuros } from './lib/format'
 import { CLUB_INFO, META_INFO } from './lib/seed'
 import {
   initSupabaseSync,
@@ -229,8 +228,7 @@ export default function App() {
           {/* Pied de page discret + modale « Infos club & staff » */}
           <footer className="app-footer">
             <span className="num">
-              <strong>{CLUB_INFO.nom}</strong> · {CLUB_INFO.indicateurs.licenciesAffiche} licenciés · Budget{' '}
-              {fmtEuros(CLUB_INFO.indicateurs.budgetEuros2025_2026)} · Réf. {META_INFO.dateReferenceSportive}
+              <strong>{CLUB_INFO.nom}</strong> · Réf. {META_INFO.dateReferenceSportive}
             </span>
             <button
               type="button"
