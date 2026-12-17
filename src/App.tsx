@@ -7,6 +7,7 @@ import logoCrest from './assets/logo-spr-2021.webp'
 import ClubInfoModal from './components/ClubInfoModal'
 import { SidebarMeteoPanel, usePoitiersMeteo, WeatherTrigger } from './components/MeteoCard'
 import PlayerSheet from './components/PlayerSheet'
+import PullRefresh from './components/PullRefresh'
 import QuickCreateModal, { CREATE_MENU_OPTIONS } from './components/QuickCreateModal'
 import ScopeBar from './components/ScopeBar'
 import { Icon, Toasts } from './components/ui'
@@ -272,6 +273,11 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {/* Rafraîchissement animé : tirer vers le bas (téléphone) ou F5 (PC) */}
+        <PullRefresh
+          onRefresh={() => Promise.allSettled([initSupabaseSync(), refreshMeteo(true)])}
+        />
 
         {/* Panneau météo optionnel mobile */}
         {s.meteoOpen && (

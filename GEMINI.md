@@ -12,6 +12,7 @@
 
 ## Direction Artistique (SPR)
 - **Dark-First mat** sans néon ni glow, sans mascotte cartoon.
+  - **Seule exception (demandée par le propriétaire) :** le dragon du rafraîchissement animé (`src/components/PullRefresh.tsx`, planche `src/assets/dragon/`). Il n'apparaît que dans la bande qui s'ouvre en tirant vers le bas (téléphone) ou en appuyant sur F5 (PC). Ne pas le supprimer, ne pas ajouter d'autre mascotte ailleurs.
 - **Tokens :**
   - Fonds : `#0B0C0E` (canvasDark), `#15171C` (surface), `#1E2129` (surfaceElevated), `#2A2F3A` (border)
   - Textes : `#F8F9FA` (textPrimary), `#9CA3AF` (textSecondary), `#FFFFFF` (primaryOnDark), `#0B0C0E` (primaryOnLight)
@@ -25,3 +26,10 @@
 - **Champs `null` :** affichés `—` ou `À renseigner`.
 - **Transparence démo :** badge `DONNÉE DÉMO` / `SIMULATION DÉMO` obligatoire sur tout `isDemo: true`.
 - **Zéro trace** des clubs d'Amiens ni des autres clubs de Poitiers (RCPO, PEC, ASC Poitiers).
+
+## Rafraîchissement animé (dragon)
+- Téléphone : en haut de page, tirer vers le bas ouvre une bande de 120 px ; au-delà de 78 px, lâcher lance le rafraîchissement. Pas dans un champ, une fenêtre ouverte ou une liste défilée.
+- PC : F5 (ou Ctrl+R) rafraîchit les données avec l'animation au lieu de recharger la page ; Maj+F5 et Ctrl+F5 restent un vrai rechargement.
+- Le rafraîchissement relance `initSupabaseSync()` et la météo.
+- Ciel de nuit mat (pas de glow) ; le dragon (vidéo fournie, fond gris retiré, 24 images/s) entre par la droite, attrape le ballon venu de la gauche et sort à gauche, une seule fois. Si le rechargement n'est pas fini, la bande reste ouverte sur le ciel seul. « Moins d'animations » demandé par l'appareil : dragon immobile.
+- Planche régénérable depuis la vidéo avec `scripts/dragon-atlas.py`.
