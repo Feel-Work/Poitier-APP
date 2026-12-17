@@ -7,7 +7,7 @@ import logoCrest from './assets/logo-spr-2021.webp'
 import ClubInfoModal from './components/ClubInfoModal'
 import { SidebarMeteoPanel, usePoitiersMeteo, WeatherTrigger } from './components/MeteoCard'
 import PlayerSheet from './components/PlayerSheet'
-import QuickCreateModal, { QUICK_CREATE_OPTIONS } from './components/QuickCreateModal'
+import QuickCreateModal, { CREATE_MENU_OPTIONS } from './components/QuickCreateModal'
 import ScopeBar from './components/ScopeBar'
 import { Icon, Toasts } from './components/ui'
 import { NAV_TABS } from './constants'
@@ -23,7 +23,7 @@ import {
   useApp
 } from './store'
 import Dashboard from './views/Dashboard'
-import LoadWellness from './views/LoadWellness'
+import LoadWellness, { RpePage, SeancesPage, WellnessPage } from './views/LoadWellness'
 import Matches from './views/Matches'
 import Medical from './views/Medical'
 import PhysicalTests from './views/PhysicalTests'
@@ -57,37 +57,41 @@ export default function App() {
     setMeteoOpen(!s.meteoOpen)
   }
 
+  const toggleSidebar = () => {
+    if (!mini) setMeteoOpen(false)
+    setMini(m => !m)
+  }
+
+  const inCreateView =
+    s.tab === 'rpe' || s.tab === 'seances' || s.tab === 'wellness' || s.tab === 'tests'
+
   return (
     <div className={`app-shell${mini ? ' mini' : ''}`}>
-      {/* Barre latérale Desktop (>= 960 px) : blason inversé + STADE POITEVIN + météo coulissante + 6 onglets plats */}
+      {/* Barre latérale Desktop (>= 960 px) : blason cliquable (replier/déplier) + STADE POITEVIN + météo + navigation */}
       <aside className="sidebar" aria-label="Navigation principale">
         <div className="sidebar-brand">
-          <img
-            src={logoCrest}
-            alt="Blason Stade Poitevin Rugby 2021 — La Grand'Goule"
-            className="brand-crest"
-          />
+          <button
+            type="button"
+            className="brand-crest-btn"
+            onClick={toggleSidebar}
+            aria-label={mini ? 'Déplier le menu' : 'Replier le menu'}
+            title={mini ? 'Déplier le menu' : 'Replier le menu'}
+            aria-expanded={!mini}
+          >
+            <img
+              src={logoCrest}
+              alt="Blason Stade Poitevin Rugby"
+              className="brand-crest"
+            />
+          </button>
           <div className="hide-mini" style={{ minWidth: 0, flex: 1 }}>
             <div className="brand-title">STADE POITEVIN</div>
-            <div className="brand-sub">Rugby · {META_INFO.saison}</div>
           </div>
           <WeatherTrigger
             meteo={meteo}
             open={s.meteoOpen}
             onToggle={handleWeatherToggle}
           />
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => {
-              if (!mini) setMeteoOpen(false)
-              setMini(m => !m)
-            }}
-            aria-label={mini ? 'Déplier le menu' : 'Replier le menu'}
-            title={mini ? 'Déplier le menu' : 'Replier le menu'}
-          >
-            <Icon name={mini ? 'chevr' : 'chevl'} size={15} />
-          </button>
         </div>
 
         {/* Panneau météo déroulant optionnel dans la barre gauche */}
@@ -101,14 +105,17 @@ export default function App() {
         )}
 
         <nav className="sidebar-nav" aria-label="Onglets">
-          {/* Bouton « + » Créer déroulant : RPE, Séances, Wellness, Cartons, Blessure */}
+          {/* Bouton « + » Créer déroulant : RPE, Séances, Wellness, Tests physiques, Médical */}
           <div className="side-create-wrap">
             <button
               type="button"
-              className={`side-create-btn${createOpen && !mini ? ' open' : ''}`}
+              className={`side-create-btn${createOpen && !mini ? ' open' : ''}${
+                inCreateView ? ' active' : ''
+              }`}
               aria-expanded={!mini ? createOpen : undefined}
               aria-controls={!mini ? 'side-create-options' : undefined}
-              title={mini ? 'Créer (RPE, Séances, Wellness, Cartons, Blessure)' : undefined}
+              aria-current={inCreateView ? 'page' : undefined}
+              title={mini ? 'Créer (RPE, Séances, Wellness, Tests physiques, Médical)' : undefined}
               onClick={() => {
                 if (mini) {
                   openQuickCreate('menu')
@@ -118,27 +125,30 @@ export default function App() {
               }}
             >
               <span className="side-create-plus" aria-hidden="true">
-                <Icon name="plus" size={16} strokeWidth={2.2} />
+                <Icon name="plus" size={15} strokeWidth={2.3} />
               </span>
               <span className="hide-mini" style={{ flex: 1 }}>
                 Créer
               </span>
               <span className="hide-mini side-create-chev">
-                <Icon name={createOpen ? 'chevu' : 'chevd'} size={14} />
+                <Icon name={createOpen ? 'chevu' : 'chevd'} size={13} />
               </span>
             </button>
 
             {createOpen && !mini && (
-              <div id="side-create-options" className="side-create-sub" role="group" aria-label="Options de création">
-                {QUICK_CREATE_OPTIONS.map(opt => (
+              <div
+                id="side-create-options"
+                className="side-create-sub"
+                role="group"
+                aria-label="Options Créer"
+              >
+                {CREATE_MENU_OPTIONS.map(opt => (
                   <button
-                    key={opt.mode}
+                    key={opt.id}
                     type="button"
                     className="side-sub-btn"
-                    onClick={() => {
-                      setCreateOpen(false)
-                      openQuickCreate(opt.mode)
-                    }}
+                    aria-current={s.tab === opt.tab ? 'page' : undefined}
+                    onClick={() => opt.open()}
                   >
                     <Icon name={opt.icon} size={16} />
                     <span>{opt.label}</span>
@@ -233,7 +243,6 @@ export default function App() {
             />
             <div style={{ minWidth: 0 }}>
               <div className="brand-title">STADE POITEVIN</div>
-              <div className="brand-sub">Rugby · {META_INFO.saison}</div>
             </div>
           </div>
 
@@ -242,7 +251,7 @@ export default function App() {
               type="button"
               className="topbar-create-btn"
               onClick={() => openQuickCreate('menu')}
-              aria-label="Créer (RPE, Séances, Wellness, Cartons, Blessure)"
+              aria-label="Créer (RPE, Séances, Wellness, Tests physiques, Médical)"
             >
               <Icon name="plus" size={16} strokeWidth={2.3} />
               <span>Créer</span>
@@ -283,6 +292,9 @@ export default function App() {
           {s.tab === 'tests' && <PhysicalTests />}
           {s.tab === 'matches' && <Matches />}
           {s.tab === 'load' && <LoadWellness />}
+          {s.tab === 'rpe' && <RpePage />}
+          {s.tab === 'seances' && <SeancesPage />}
+          {s.tab === 'wellness' && <WellnessPage />}
 
           {/* Pied de page discret + modale « Infos club & staff » */}
           <footer className="app-footer">

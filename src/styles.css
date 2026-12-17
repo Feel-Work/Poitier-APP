@@ -224,10 +224,29 @@ button:disabled {
 }
 
 .brand-crest {
-  width: 34px;
-  height: 38px;
+  width: 38px;
+  height: 42px;
   object-fit: contain;
   flex-shrink: 0;
+}
+
+.brand-crest-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  transition: transform 160ms var(--ease), background-color 150ms ease;
+}
+
+.brand-crest-btn:hover {
+  background: var(--fill-2);
+  transform: scale(1.03);
+}
+
+.brand-crest-btn:active {
+  transform: scale(0.97);
 }
 
 /* Version inversée blanche du blason 2021 sur fond sombre dans la navigation */
@@ -304,9 +323,9 @@ button:disabled {
 
 .brand-title {
   font-family: var(--font-brand);
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 400;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   line-height: 1.1;
   white-space: nowrap;
@@ -352,7 +371,7 @@ button:disabled {
   to { opacity: 1; transform: none; }
 }
 
-/* Barre basse mobile 6 onglets plats */
+/* Barre basse mobile 5 onglets plats */
 .bottom-nav {
   position: fixed;
   left: 0;
@@ -364,7 +383,7 @@ button:disabled {
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-top: 0.5px solid var(--sep);
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
 }
 
@@ -444,17 +463,17 @@ button:disabled {
   .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     padding: 0 2px 12px;
   }
 
   .sidebar-brand .brand-crest {
-    width: 34px;
-    height: 40px;
+    width: 44px;
+    height: 50px;
   }
 
   .sidebar-brand .brand-title {
-    font-size: 13.5px;
+    font-size: 12px;
     letter-spacing: 0.05em;
   }
 
@@ -2311,62 +2330,70 @@ table.data-table tr.row-blocked-blue {
 /* ---------- Bouton « + » Créer (Sidebar & Topbar mobile) ---------- */
 
 .side-create-wrap {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .side-create-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   width: 100%;
-  padding: 9px 11px;
-  border-radius: 13px;
-  background: var(--primary);
-  color: var(--primary-ink);
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 0.5px solid var(--sep-strong);
+  color: var(--text-primary);
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
   text-align: left;
-  transition: opacity 150ms ease, transform 140ms var(--ease);
+  transition: background-color 150ms ease, border-color 150ms ease, transform 140ms var(--ease);
 }
 
 .side-create-btn:hover {
-  opacity: 0.92;
+  background: var(--surface-elevated);
+}
+
+.side-create-btn.open,
+.side-create-btn.active {
+  background: var(--surface-elevated);
+  border-color: var(--sep-strong);
 }
 
 .side-create-btn:active {
-  transform: scale(0.985);
+  transform: scale(0.988);
 }
 
 .side-create-plus {
   width: 24px;
   height: 24px;
   border-radius: 8px;
-  background: rgba(128, 128, 128, 0.18);
+  background: var(--primary);
+  color: var(--primary-ink);
   display: grid;
   place-items: center;
   flex-shrink: 0;
 }
 
 .side-create-chev {
-  opacity: 0.72;
+  color: var(--text-secondary);
   display: inline-flex;
 }
 
 .app-shell.mini .side-create-btn {
   justify-content: center;
-  padding: 10px;
+  padding: 9px;
 }
 
 .side-create-sub {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 2px 0 6px 14px;
+  margin: 2px 0 4px 16px;
   padding-left: 10px;
-  border-left: 2px solid var(--sep-strong);
+  border-left: 1.5px solid var(--sep-strong);
   animation: wxSlide 180ms var(--ease) both;
 }
 
@@ -2389,6 +2416,12 @@ table.data-table tr.row-blocked-blue {
   color: var(--text-primary);
 }
 
+.side-sub-btn[aria-current="page"] {
+  background: var(--fill);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .topbar-create-btn {
   display: inline-flex;
   align-items: center;
@@ -2403,38 +2436,6 @@ table.data-table tr.row-blocked-blue {
 }
 
 /* ---------- Modale QuickCreate (« + » Créer) ---------- */
-
-.qc-switcher {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.qc-switcher::-webkit-scrollbar {
-  display: none;
-}
-
-.qc-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background-color 140ms ease, color 140ms ease;
-}
-
-.qc-pill[aria-selected="true"] {
-  background: var(--primary);
-  color: var(--primary-ink);
-}
 
 .qc-menu-list {
   display: flex;

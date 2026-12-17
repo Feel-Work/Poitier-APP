@@ -3,7 +3,16 @@
 
 export type Theme = 'dark' | 'light'
 
-export type TabId = 'dashboard' | 'squad' | 'medical' | 'tests' | 'matches' | 'load'
+export type TabId =
+  | 'dashboard'
+  | 'squad'
+  | 'medical'
+  | 'tests'
+  | 'matches'
+  | 'load'
+  | 'rpe'
+  | 'seances'
+  | 'wellness'
 
 export type TeamId = 'team-f3' | 'team-exb' | 'team-f2f' | 'team-fregx'
 export type TeamScope = 'all' | TeamId
@@ -23,7 +32,7 @@ export type ContexteBlessure = 'Match' | 'Entraînement' | 'Hors rugby'
 export type DisciplineCardType = 'jaune' | 'rouge'
 export type StatutCartonDiscipline = 'Enregistré' | 'En commission' | 'Suspendu' | 'Purgé'
 
-export type QuickCreateMode = 'menu' | 'rpe' | 'seances' | 'wellness' | 'cartons' | 'blessure'
+export type QuickCreateMode = 'menu' | 'seances'
 
 export type SessionBlockCategory =
   | 'Échauffement'

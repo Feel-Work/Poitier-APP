@@ -77,6 +77,15 @@ import type {
 
 export type MedicalSubTab = 'injuries' | 'cartons'
 export type LoadSubTab = 'overview' | 'seances' | 'hooper' | 'srpe'
+export type RpeSubTab = 'donnees' | 'saisie'
+
+export interface SrpePrefill {
+  date: string
+  typeSeance: TypeSeanceSrpe
+  dureeMin: number
+  rpe: number
+  note: string
+}
 
 export interface AppState {
   theme: Theme
@@ -85,6 +94,8 @@ export interface AppState {
   squadStatutFilter: 'all' | StatutEffectif
   medicalSubTab: MedicalSubTab
   loadSubTab: LoadSubTab
+  rpeSubTab: RpeSubTab
+  srpePrefill: SrpePrefill | null
   quickCreateMode: QuickCreateMode | null
   selectedPlayerId: string | null
   clubInfoOpen: boolean
@@ -145,6 +156,8 @@ let state: AppState = {
   squadStatutFilter: 'all',
   medicalSubTab: 'injuries',
   loadSubTab: 'overview',
+  rpeSubTab: 'donnees',
+  srpePrefill: null,
   quickCreateMode: null,
   selectedPlayerId: null,
   clubInfoOpen: false,
@@ -245,6 +258,18 @@ export function setLoadSubTab(loadSubTab: LoadSubTab) {
 
 export function goToLoad(subTab: LoadSubTab) {
   setState({ tab: 'load', loadSubTab: subTab })
+}
+
+export function setRpeSubTab(rpeSubTab: RpeSubTab) {
+  setState({ rpeSubTab })
+}
+
+export function goToRpe(rpeSubTab: RpeSubTab = 'donnees', prefill: SrpePrefill | null = null) {
+  setState({ tab: 'rpe', rpeSubTab, srpePrefill: prefill })
+}
+
+export function clearSrpePrefill() {
+  setState({ srpePrefill: null })
 }
 
 export function openQuickCreate(quickCreateMode: QuickCreateMode | null) {

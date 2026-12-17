@@ -30,14 +30,17 @@ import {
 } from '../lib/loadEngine'
 import { REFERENTIELS_CONDITIONNELS } from '../lib/seed'
 import {
+  clearSrpePrefill,
   deleteSrpeEntry,
   deleteTrainingSession,
+  goToRpe,
   openPlayerSheet,
   openQuickCreate,
   recordSrpe,
   recordWellness,
   scopedPlayers,
   setLoadSubTab,
+  setRpeSubTab,
   toast,
   toggleTrainingSessionStatus,
   useApp
@@ -53,12 +56,131 @@ function heatBg(v: number): string {
   return 'var(--bad)'
 }
 
-interface SrpePrefill {
-  date: string
-  typeSeance: TypeSeanceSrpe
-  dureeMin: number
-  rpe: number
-  note: string
+/** Page dédiée « + Créer → RPE » : accès direct aux Données RPE et à la Saisie RPE sans quitter l'onglet. */
+export function RpePage() {
+  const {
+    players,
+    injuries,
+    concussions,
+    srpe,
+    wellness,
+    teamScope,
+    rpeSubTab,
+    srpePrefill
+  } = useApp()
+
+  const scoped = useMemo(() => scopedPlayers(players, teamScope), [players, teamScope])
+  const scopedIds = useMemo(() => new Set(scoped.map(p => p.id)), [scoped])
+
+  const trackedCount = useMemo(() => {
+    const today = todayIso()
+    const since = addDays(today, -35)
+    return new Set(
+      srpe.filter(e => scopedIds.has(e.joueurId) && e.date >= since).map(e => e.joueurId)
+    ).size
+  }, [srpe, scopedIds])
+
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">Charge interne · Stockage direct Supabase</p>
+          <h1 className="page-title">RPE</h1>
+        </div>
+        <Seg
+          ariaLabel="Sous-onglets RPE"
+          value={rpeSubTab}
+          onChange={setRpeSubTab}
+          options={[
+            { value: 'donnees', label: 'Données RPE', count: trackedCount },
+            { value: 'saisie', label: 'Saisie RPE' }
+          ]}
+        />
+      </div>
+
+      {rpeSubTab === 'donnees' ? (
+        <RpeCollectifOverview
+          scoped={scoped}
+          injuries={injuries}
+          concussions={concussions}
+          srpe={srpe}
+          wellness={wellness}
+          teamScope={teamScope}
+          onNewRpe={() => setRpeSubTab('saisie')}
+        />
+      ) : (
+        <SrpeEntryForm prefill={srpePrefill} onConsumePrefill={clearSrpePrefill} />
+      )}
+
+      <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie RPE est enregistrée directement dans Supabase." />
+    </div>
+  )
+}
+
+/** Page dédiée « + Créer → Séances » : planification & suivi des séances rugby terrain. */
+export function SeancesPage() {
+  const { trainingSessions, teamScope } = useApp()
+
+  const scopedSessions = useMemo(
+    () =>
+      trainingSessions
+        .filter(s => teamScope === 'all' || s.equipeIds.includes(teamScope))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [trainingSessions, teamScope]
+  )
+
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">Planification terrain · Stockage direct Supabase</p>
+          <h1 className="page-title">Séances</h1>
+        </div>
+        <button
+          type="button"
+          className="btn sm primary"
+          onClick={() => openQuickCreate('seances')}
+        >
+          <Icon name="plus" size={14} />
+          Nouvelle séance
+        </button>
+      </div>
+
+      <SessionsPanel
+        sessions={scopedSessions}
+        hideTopCreate
+        onLogRpeFromSession={sess => {
+          goToRpe('saisie', {
+            date: sess.date,
+            typeSeance: sess.typeSeance,
+            dureeMin: sess.dureeMin,
+            rpe: Math.round(sess.rpeCible * 2) / 2,
+            note: sess.titre
+          })
+        }}
+      />
+
+      <DemoWarningBanner text="Les séances marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle séance est enregistrée directement dans Supabase." />
+    </div>
+  )
+}
+
+/** Page dédiée « + Créer → Wellness » : Indice de Hooper & historique récent. */
+export function WellnessPage() {
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <div className="page-header">
+        <div>
+          <p className="eyebrow">Bien-être · Indice de Hooper · Stockage direct Supabase</p>
+          <h1 className="page-title">Wellness</h1>
+        </div>
+      </div>
+
+      <HooperEntryForm />
+
+      <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie Hooper est enregistrée directement dans Supabase." />
+    </div>
+  )
 }
 
 export default function LoadWellness() {
@@ -70,10 +192,9 @@ export default function LoadWellness() {
     wellness,
     trainingSessions,
     teamScope,
-    loadSubTab
+    loadSubTab,
+    srpePrefill
   } = useApp()
-
-  const [prefill, setPrefill] = useState<SrpePrefill | null>(null)
 
   const scoped = useMemo(() => scopedPlayers(players, teamScope), [players, teamScope])
   const scopedIds = useMemo(() => new Set(scoped.map(p => p.id)), [scoped])
@@ -123,6 +244,7 @@ export default function LoadWellness() {
           srpe={srpe}
           wellness={wellness}
           teamScope={teamScope}
+          onNewRpe={() => setLoadSubTab('srpe')}
         />
       )}
 
@@ -130,14 +252,13 @@ export default function LoadWellness() {
         <SessionsPanel
           sessions={scopedSessions}
           onLogRpeFromSession={sess => {
-            setPrefill({
+            goToRpe('saisie', {
               date: sess.date,
               typeSeance: sess.typeSeance,
               dureeMin: sess.dureeMin,
               rpe: Math.round(sess.rpeCible * 2) / 2,
               note: sess.titre
             })
-            setLoadSubTab('srpe')
           }}
         />
       )}
@@ -145,7 +266,7 @@ export default function LoadWellness() {
       {loadSubTab === 'hooper' && <HooperEntryForm />}
 
       {loadSubTab === 'srpe' && (
-        <SrpeEntryForm prefill={prefill} onConsumePrefill={() => setPrefill(null)} />
+        <SrpeEntryForm prefill={srpePrefill} onConsumePrefill={clearSrpePrefill} />
       )}
 
       <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie sRPE, séance ou Hooper est enregistrée directement dans Supabase." />
@@ -161,7 +282,8 @@ function RpeCollectifOverview({
   concussions,
   srpe,
   wellness,
-  teamScope
+  teamScope,
+  onNewRpe
 }: {
   scoped: ReturnType<typeof scopedPlayers>
   injuries: ReturnType<typeof useApp>['injuries']
@@ -169,6 +291,7 @@ function RpeCollectifOverview({
   srpe: SrpeEntry[]
   wellness: ReturnType<typeof useApp>['wellness']
   teamScope: ReturnType<typeof useApp>['teamScope']
+  onNewRpe: () => void
 }) {
   const today = todayIso()
   const since35 = addDays(today, -35)
@@ -600,7 +723,7 @@ function RpeCollectifOverview({
             <button
               type="button"
               className="btn sm primary"
-              onClick={() => openQuickCreate('rpe')}
+              onClick={onNewRpe}
             >
               <Icon name="plus" size={14} />
               Saisir RPE
@@ -1102,9 +1225,11 @@ function RpeCollectifOverview({
 
 function SessionsPanel({
   sessions,
+  hideTopCreate = false,
   onLogRpeFromSession
 }: {
   sessions: TrainingSession[]
+  hideTopCreate?: boolean
   onLogRpeFromSession: (s: TrainingSession) => void
 }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'Planifiée' | 'Réalisée'>('all')
@@ -1144,14 +1269,16 @@ function SessionsPanel({
           ))}
         </div>
 
-        <button
-          type="button"
-          className="btn sm primary"
-          onClick={() => openQuickCreate('seances')}
-        >
-          <Icon name="plus" size={14} />
-          Nouvelle séance
-        </button>
+        {!hideTopCreate && (
+          <button
+            type="button"
+            className="btn sm primary"
+            onClick={() => openQuickCreate('seances')}
+          >
+            <Icon name="plus" size={14} />
+            Nouvelle séance
+          </button>
+        )}
       </div>
 
       {filtered.length === 0 ? (
@@ -1461,7 +1588,7 @@ function SrpeEntryForm({
   prefill,
   onConsumePrefill
 }: {
-  prefill: SrpePrefill | null
+  prefill: ReturnType<typeof useApp>['srpePrefill']
   onConsumePrefill: () => void
 }) {
   const { players, srpe, teamScope } = useApp()
