@@ -44,10 +44,15 @@ create table if not exists public.spr_injuries (
   statut text not null check (statut in ('Indisponible', 'Reprise aménagée', 'Clôturée')),
   referent_medical text not null default 'Dr Alain Verneau',
   note text,
+  reathle_etapes text[] not null default '{}',
+  suivi_reathle jsonb not null default '[]'::jsonb,
   is_demo boolean not null default false,
   closed boolean not null default false,
   updated_at timestamptz not null default now()
 );
+
+alter table public.spr_injuries add column if not exists reathle_etapes text[] not null default '{}';
+alter table public.spr_injuries add column if not exists suivi_reathle jsonb not null default '[]'::jsonb;
 
 create table if not exists public.spr_concussions (
   id text primary key,
@@ -65,10 +70,15 @@ create table if not exists public.spr_concussions (
   validation_commission_regionale boolean not null default false,
   referent_medical text not null default 'Dr Alain Verneau',
   note text,
+  reathle_etapes text[] not null default '{}',
+  suivi_reathle jsonb not null default '[]'::jsonb,
   is_demo boolean not null default false,
   closed boolean not null default false,
   updated_at timestamptz not null default now()
 );
+
+alter table public.spr_injuries add column if not exists reathle_etapes text[] not null default '{}';
+alter table public.spr_injuries add column if not exists suivi_reathle jsonb not null default '[]'::jsonb;
 
 create table if not exists public.spr_test_campaigns (
   id text primary key,
@@ -130,9 +140,46 @@ create table if not exists public.spr_srpe_entries (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.spr_discipline_cards (
+  id text primary key,
+  joueur_id text not null references public.spr_players(id) on delete cascade,
+  equipe_id text not null,
+  couleur text not null check (couleur in ('jaune', 'rouge')),
+  date_match date not null,
+  adversaire text not null,
+  minute integer,
+  motif text not null,
+  statut text not null default 'Enregistré' check (statut in ('Enregistré', 'En commission', 'Suspendu', 'Purgé')),
+  matchs_suspension integer,
+  date_fin_suspension date,
+  note text,
+  is_demo boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.spr_training_sessions (
+  id text primary key,
+  titre text not null,
+  date date not null,
+  heure text not null default '19:30',
+  equipe_ids text[] not null default '{}',
+  type_seance text not null check (type_seance in ('Terrain', 'Match', 'Physique terrain', 'Récupération')),
+  terrain text not null,
+  duree_min integer not null default 75 check (duree_min >= 0),
+  rpe_cible numeric(3,1) not null default 6 check (rpe_cible between 0 and 10),
+  charge_estimee_ua numeric(8,1) not null default 450,
+  blocs jsonb not null default '[]'::jsonb,
+  objectif text,
+  statut text not null default 'Planifiée' check (statut in ('Planifiée', 'Réalisée')),
+  is_demo boolean not null default false,
+  updated_at timestamptz not null default now()
+);
+
 -- Index opérationnels
 create index if not exists idx_spr_injuries_joueur on public.spr_injuries(joueur_id);
 create index if not exists idx_spr_concussions_joueur on public.spr_concussions(joueur_id);
+create index if not exists idx_spr_discipline_cards_joueur on public.spr_discipline_cards(joueur_id, date_match desc);
+create index if not exists idx_spr_training_sessions_date on public.spr_training_sessions(date desc);
 create index if not exists idx_spr_test_results_campagne on public.spr_test_results(campagne_id);
 create index if not exists idx_spr_test_results_joueur on public.spr_test_results(joueur_id);
 create index if not exists idx_spr_wellness_joueur_date on public.spr_wellness_entries(joueur_id, date desc);
@@ -142,6 +189,8 @@ create index if not exists idx_spr_srpe_joueur_date on public.spr_srpe_entries(j
 alter table public.spr_players enable row level security;
 alter table public.spr_injuries enable row level security;
 alter table public.spr_concussions enable row level security;
+alter table public.spr_discipline_cards enable row level security;
+alter table public.spr_training_sessions enable row level security;
 alter table public.spr_test_campaigns enable row level security;
 alter table public.spr_test_results enable row level security;
 alter table public.spr_match_lineups enable row level security;
@@ -156,6 +205,8 @@ begin
     'spr_players',
     'spr_injuries',
     'spr_concussions',
+    'spr_discipline_cards',
+    'spr_training_sessions',
     'spr_test_campaigns',
     'spr_test_results',
     'spr_match_lineups',

@@ -7,12 +7,14 @@ import logoCrest from './assets/logo-spr-2021.webp'
 import ClubInfoModal from './components/ClubInfoModal'
 import { SidebarMeteoPanel, usePoitiersMeteo, WeatherTrigger } from './components/MeteoCard'
 import PlayerSheet from './components/PlayerSheet'
+import QuickCreateModal, { QUICK_CREATE_OPTIONS } from './components/QuickCreateModal'
 import ScopeBar from './components/ScopeBar'
 import { Icon, Toasts } from './components/ui'
 import { NAV_TABS } from './constants'
 import { CLUB_INFO, META_INFO } from './lib/seed'
 import {
   initSupabaseSync,
+  openQuickCreate,
   setClubInfoOpen,
   setMeteoOpen,
   setTab,
@@ -30,6 +32,7 @@ import Squad from './views/Squad'
 export default function App() {
   const s = useApp()
   const [mini, setMini] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const { meteo, loading: meteoLoading, refresh: refreshMeteo } = usePoitiersMeteo()
 
   useEffect(() => {
@@ -98,6 +101,53 @@ export default function App() {
         )}
 
         <nav className="sidebar-nav" aria-label="Onglets">
+          {/* Bouton « + » Créer déroulant : RPE, Séances, Wellness, Cartons, Blessure */}
+          <div className="side-create-wrap">
+            <button
+              type="button"
+              className={`side-create-btn${createOpen && !mini ? ' open' : ''}`}
+              aria-expanded={!mini ? createOpen : undefined}
+              aria-controls={!mini ? 'side-create-options' : undefined}
+              title={mini ? 'Créer (RPE, Séances, Wellness, Cartons, Blessure)' : undefined}
+              onClick={() => {
+                if (mini) {
+                  openQuickCreate('menu')
+                } else {
+                  setCreateOpen(o => !o)
+                }
+              }}
+            >
+              <span className="side-create-plus" aria-hidden="true">
+                <Icon name="plus" size={16} strokeWidth={2.2} />
+              </span>
+              <span className="hide-mini" style={{ flex: 1 }}>
+                Créer
+              </span>
+              <span className="hide-mini side-create-chev">
+                <Icon name={createOpen ? 'chevu' : 'chevd'} size={14} />
+              </span>
+            </button>
+
+            {createOpen && !mini && (
+              <div id="side-create-options" className="side-create-sub" role="group" aria-label="Options de création">
+                {QUICK_CREATE_OPTIONS.map(opt => (
+                  <button
+                    key={opt.mode}
+                    type="button"
+                    className="side-sub-btn"
+                    onClick={() => {
+                      setCreateOpen(false)
+                      openQuickCreate(opt.mode)
+                    }}
+                  >
+                    <Icon name={opt.icon} size={16} />
+                    <span>{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           {NAV_TABS.map(item => {
             const isMed = item.id === 'medical'
             return (
@@ -188,6 +238,15 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
+            <button
+              type="button"
+              className="topbar-create-btn"
+              onClick={() => openQuickCreate('menu')}
+              aria-label="Créer (RPE, Séances, Wellness, Cartons, Blessure)"
+            >
+              <Icon name="plus" size={16} strokeWidth={2.3} />
+              <span>Créer</span>
+            </button>
             <WeatherTrigger
               meteo={meteo}
               open={s.meteoOpen}
@@ -262,6 +321,7 @@ export default function App() {
 
       {s.selectedPlayerId && <PlayerSheet playerId={s.selectedPlayerId} />}
       {s.clubInfoOpen && <ClubInfoModal />}
+      {s.quickCreateMode && <QuickCreateModal />}
       <Toasts />
     </div>
   )

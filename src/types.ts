@@ -20,6 +20,68 @@ export type PhaseBlessure = 'Blessure' | 'Réhab' | 'Réathlé' | 'Reprise' | 'C
 export type StatutBlessure = 'Indisponible' | 'Reprise aménagée' | 'Clôturée'
 export type ContexteBlessure = 'Match' | 'Entraînement' | 'Hors rugby'
 
+export type DisciplineCardType = 'jaune' | 'rouge'
+export type StatutCartonDiscipline = 'Enregistré' | 'En commission' | 'Suspendu' | 'Purgé'
+
+export type QuickCreateMode = 'menu' | 'rpe' | 'seances' | 'wellness' | 'cartons' | 'blessure'
+
+export type SessionBlockCategory =
+  | 'Échauffement'
+  | 'Technique'
+  | 'Collectif'
+  | 'Physique terrain'
+  | 'Jeu au pied / Conquête'
+  | 'Retour au calme'
+
+export interface SessionBlock {
+  id: string
+  nom: string
+  categorie: SessionBlockCategory
+  dureeMin: number
+  rpe: number
+}
+
+export interface TrainingSession {
+  id: string
+  titre: string
+  date: string
+  heure: string
+  equipeIds: TeamId[]
+  typeSeance: TypeSeanceSrpe
+  terrain: string
+  dureeMin: number
+  rpeCible: number
+  chargeEstimeeUA: number
+  blocs: SessionBlock[]
+  objectif: string
+  statut: 'Planifiée' | 'Réalisée'
+  isDemo: boolean
+}
+
+export interface DisciplineCardRecord {
+  id: string
+  joueurId: string
+  equipeId: TeamId
+  couleur: DisciplineCardType
+  dateMatch: string
+  adversaire: string
+  minute: number | null
+  motif: string
+  statut: StatutCartonDiscipline
+  matchsSuspension: number | null
+  dateFinSuspension: string | null
+  note: string
+  isDemo: boolean
+}
+
+export interface RehabLogEntry {
+  id: string
+  date: string
+  phase: PhaseBlessure
+  douleurEva: number | null
+  note: string
+}
+
 export type TestId =
   | 'bronco-1200'
   | 'ift-30-15'
@@ -130,6 +192,8 @@ export interface InjuryRecord {
   statut: StatutBlessure
   referentMedical: string
   note: string
+  reathleEtapes?: string[]
+  suiviReathle?: RehabLogEntry[]
   isDemo: boolean
   badge?: string
   closed?: boolean
@@ -158,6 +222,8 @@ export interface ConcussionRecord {
   validationCommissionRegionale: boolean
   referentMedical: string
   note: string
+  reathleEtapes?: string[]
+  suiviReathle?: RehabLogEntry[]
   isDemo: boolean
   badge?: string
   closed?: boolean

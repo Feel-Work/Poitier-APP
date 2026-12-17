@@ -2,6 +2,7 @@
 // Formules strictement alignées sur ./data/spr-seed.json (tests terrain, Carton Bleu FFR, Hooper, sRPE/ACWR).
 
 import { addDays, calcAge, diffDays, todayIso } from '../constants'
+import { acwrZone, snapshotFromSorted } from './loadEngine'
 import type {
   ConcussionDatesSeuils,
   ConcussionRecord,
@@ -365,6 +366,8 @@ export interface PlayerLoadSummary {
   moyenneAigue7j: number
   moyenneChronique28j: number
   acwr: number | null
+  monotony: number | null
+  strain: number
   zone: AcwrZoneCode
   zoneLabel: string
   tone: 'ok' | 'warn' | 'bad' | 'muted'
@@ -381,8 +384,12 @@ export function computePlayerLoad(
   wellnessList: WellnessEntry[],
   refDate?: string
 ): PlayerLoadSummary {
-  const pSrpe = srpeList.filter(e => e.joueurId === playerId).sort((a, b) => a.date.localeCompare(b.date))
-  const pWell = wellnessList.filter(e => e.joueurId === playerId).sort((a, b) => a.date.localeCompare(b.date))
+  const pSrpe = srpeList
+    .filter(e => e.joueurId === playerId)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+  const pWell = wellnessList
+    .filter(e => e.joueurId === playerId)
+    .sort((a, b) => a.date.localeCompare(b.date))
 
   const latestDate =
     refDate ??
@@ -390,63 +397,57 @@ export function computePlayerLoad(
     pWell[pWell.length - 1]?.date ??
     todayIso()
 
-  const last28 = pSrpe.filter(e => {
-    const delta = diffDays(e.date, latestDate)
-    return delta >= 0 && delta < 28
-  })
-  const last7 = last28.filter(e => diffDays(e.date, latestDate) < 7)
+  const snap = snapshotFromSorted(pSrpe, latestDate)
+  const charge7j = Math.round(snap.week)
+  const moyenneAigue7j = Math.round(snap.acute)
+  const moyenneChronique28j = Math.round(snap.chronic)
+  const acwr = snap.acwr !== null ? Math.round(snap.acwr * 100) / 100 : null
 
-  const charge7j = Math.round(last7.reduce((sum, e) => sum + e.chargeUA, 0))
-  const charge28j = last28.reduce((sum, e) => sum + e.chargeUA, 0)
-  // Fenêtre calendaire 7j vs moyenne hebdomadaire sur 28j (= charge28j / 4)
-  const moyenneAigue7j = Math.round(charge7j)
-  const moyenneChronique28j = Math.round(charge28j / 4)
-
-  const acwr =
-    moyenneChronique28j >= 100 && last28.length >= 3
-      ? Math.round((moyenneAigue7j / moyenneChronique28j) * 100) / 100
-      : null
-
+  const z = acwrZone(snap.acwr)
   let zone: AcwrZoneCode = 'insuffisant'
   let zoneLabel = 'Données insuffisantes'
   let tone: PlayerLoadSummary['tone'] = 'muted'
 
-  if (acwr !== null) {
-    if (acwr < 0.8) {
-      zone = 'sous_charge'
-      zoneLabel = 'Sous-charge (< 0,8)'
-      tone = 'warn'
-    } else if (acwr <= 1.3) {
-      zone = 'optimal'
-      zoneLabel = 'Optimal (0,8–1,3)'
-      tone = 'ok'
-    } else if (acwr <= 1.5) {
-      zone = 'vigilance'
-      zoneLabel = 'Vigilance (1,3–1,5)'
-      tone = 'warn'
-    } else {
-      zone = 'sur_risque'
-      zoneLabel = 'Sur-risque (> 1,5)'
-      tone = 'bad'
-    }
+  if (z === 'under') {
+    zone = 'sous_charge'
+    zoneLabel = 'Sous-charge (< 0,8)'
+    tone = 'warn'
+  } else if (z === 'ok') {
+    zone = 'optimal'
+    zoneLabel = 'Zone optimale (0,8–1,3)'
+    tone = 'ok'
+  } else if (z === 'warn') {
+    zone = 'vigilance'
+    zoneLabel = 'Vigilance (1,3–1,5)'
+    tone = 'warn'
+  } else if (z === 'danger') {
+    zone = 'sur_risque'
+    zoneLabel = 'Risque élevé (≥ 1,5)'
+    tone = 'bad'
   }
 
   const dernierHooper = pWell.length ? pWell[pWell.length - 1] : null
   const hooperEval = dernierHooper ? evaluateHooper(dernierHooper) : null
+  const recentSrpe = pSrpe.filter(e => {
+    const delta = diffDays(e.date, latestDate)
+    return delta >= 0 && delta <= 35
+  })
   const isDemo =
-    (last28.length > 0 && last28.every(e => e.isDemo)) ||
-    (last28.length === 0 && !!dernierHooper?.isDemo)
+    (recentSrpe.length > 0 && recentSrpe.every(e => e.isDemo)) ||
+    (recentSrpe.length === 0 && !!dernierHooper?.isDemo)
 
   return {
     charge7j,
     moyenneAigue7j,
     moyenneChronique28j,
     acwr,
+    monotony: snap.monotony,
+    strain: Math.round(snap.strain),
     zone,
     zoneLabel,
     tone,
-    nbSeances28j: last28.length,
-    derniereSeance: pSrpe.length ? pSrpe[pSrpe.length - 1] : null,
+    nbSeances28j: snap.n,
+    derniereSeance: snap.last,
     dernierHooper,
     hooperEval,
     isDemo

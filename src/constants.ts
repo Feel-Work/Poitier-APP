@@ -5,6 +5,8 @@ import type {
   GraviteBlessure,
   LigneRugby,
   PhaseBlessure,
+  SessionBlockCategory,
+  StatutCartonDiscipline,
   StatutEffectif,
   TabId,
   TeamId,
@@ -120,6 +122,57 @@ export const PHASES_BLESSURE: PhaseBlessure[] = ['Blessure', 'Réhab', 'Réathl�
 export const GRAVITES_BLESSURE: GraviteBlessure[] = ['Légère', 'Modérée', 'Sévère']
 export const CONTEXTES_BLESSURE: ContexteBlessure[] = ['Match', 'Entraînement', 'Hors rugby']
 export const TYPES_SEANCE_SRPE: TypeSeanceSrpe[] = ['Terrain', 'Match', 'Physique terrain', 'Récupération']
+
+export const TERRAINS_SPR = [
+  'Stade Paul-Rébeilleau',
+  'Plaine de Jeux des Sablons (Terrain 1)',
+  'Plaine de Jeux des Sablons (Terrain 2)',
+  'Autre terrain'
+] as const
+
+export const SESSION_BLOCK_CATEGORIES: SessionBlockCategory[] = [
+  'Échauffement',
+  'Technique',
+  'Collectif',
+  'Physique terrain',
+  'Jeu au pied / Conquête',
+  'Retour au calme'
+]
+
+export const MOTIFS_CARTON_JAUNE = [
+  'Fautes répétées (équipe / joueur)',
+  'Plaquage haut / dangereux',
+  'Hors-jeu / Antijeu en zone de marque',
+  'En-avant volontaire',
+  'Faute en mêlée / maul écroulé',
+  'Contestation arbitrale',
+  'Autre'
+] as const
+
+export const MOTIFS_CARTON_ROUGE = [
+  'Plaquage dangereux / contact tête',
+  'Double carton jaune',
+  'Jeu déloyal / brutalité',
+  'Déblayage dangereux',
+  'Contestation / comportement antisportif',
+  'Autre'
+] as const
+
+export const STATUTS_CARTON_DISCIPLINE: StatutCartonDiscipline[] = [
+  'Enregistré',
+  'En commission',
+  'Suspendu',
+  'Purgé'
+]
+
+export const REATHLE_CRITERES: { id: string; label: string; phaseMin: PhaseBlessure }[] = [
+  { id: 'sans_douleur', label: 'Sans douleur au repos & marche', phaseMin: 'Blessure' },
+  { id: 'mobilite', label: 'Mobilité articulaire & souplesse', phaseMin: 'Réhab' },
+  { id: 'course', label: 'Course en ligne sans compensation', phaseMin: 'Réathlé' },
+  { id: 'appuis_cod', label: 'Appuis, accélérations & changements de direction', phaseMin: 'Réathlé' },
+  { id: 'contact_partiel', label: 'Reprise collective / contact progressif', phaseMin: 'Reprise' },
+  { id: 'feu_vert_medical', label: 'Feu vert médical retour match', phaseMin: 'Reprise' }
+]
 
 export const BORG_CR10: { valeur: number; libelle: string }[] = [
   { valeur: 0, libelle: 'Repos' },

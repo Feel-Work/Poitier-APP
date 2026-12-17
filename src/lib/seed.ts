@@ -2,10 +2,17 @@
 // Toutes les données simulées portent isDemo: true et un badge explicite.
 
 import rawSeed from '../../data/spr-seed.json'
-import { addDays, COMPO_SLOTS_X_TITULAIRES, COMPO_SLOTS_XV_FINISSEURS, COMPO_SLOTS_XV_TITULAIRES } from '../constants'
+import {
+  addDays,
+  COMPO_SLOTS_X_TITULAIRES,
+  COMPO_SLOTS_XV_FINISSEURS,
+  COMPO_SLOTS_XV_TITULAIRES,
+  todayIso
+} from '../constants'
 import type {
   ClassementRow,
   ConcussionRecord,
+  DisciplineCardRecord,
   Equipe,
   InjuryRecord,
   MatchCalendrierRetour,
@@ -18,6 +25,7 @@ import type {
   TestCampaign,
   TestCatalogueItem,
   TestResult,
+  TrainingSession,
   TypeSeanceSrpe,
   WellnessEntry,
   ZoneReglementaire
@@ -55,12 +63,43 @@ export const DEMO_INJURIES: InjuryRecord[] = rawSeed.demoData.blessures.map(b =>
   type: b.type,
   gravite: b.gravite as InjuryRecord['gravite'],
   contexte: 'Match',
-  phase: b.statut === 'Indisponible' ? 'Réhab' : 'Reprise',
+  phase: b.statut === 'Indisponible' ? 'Réathlé' : 'Reprise',
   dateDebut: b.dateDebut,
   dateRetourEstimee: b.dateRetourEstimee,
   statut: b.statut as InjuryRecord['statut'],
   referentMedical: b.referentMedical,
   note: b.note,
+  reathleEtapes:
+    b.statut === 'Indisponible'
+      ? ['sans_douleur', 'mobilite', 'course']
+      : ['sans_douleur', 'mobilite', 'course', 'appuis_cod', 'contact_partiel'],
+  suiviReathle:
+    b.statut === 'Indisponible'
+      ? [
+          {
+            id: `${b.id}-log-1`,
+            date: addDays(b.dateDebut, 6),
+            phase: 'Réhab',
+            douleurEva: 3,
+            note: 'Reprise mobilité complète et renforcement excentrique terrain progressif.'
+          },
+          {
+            id: `${b.id}-log-2`,
+            date: addDays(b.dateDebut, 13),
+            phase: 'Réathlé',
+            douleurEva: 1,
+            note: 'Course en ligne 20 min à 70 % VMA sans gêne.'
+          }
+        ]
+      : [
+          {
+            id: `${b.id}-log-1`,
+            date: addDays(b.dateDebut, 8),
+            phase: 'Reprise',
+            douleurEva: 1,
+            note: 'Appuis multi-directionnels et rugby adapté validés sans compensation.'
+          }
+        ],
   isDemo: true,
   badge: b.badge,
   closed: false
@@ -106,8 +145,8 @@ export const DEMO_TEST_RESULTS: TestResult[] = rawSeed.demoData.resultatsTests.m
   mesures: r.mesures
 }))
 
-// Génère des séries démo déterministes (isDemo: true) de Hooper et sRPE sur 28 jours jusqu'au 2026-12-13
-// pour illustrer le module Charge & Wellness sans jamais les présenter comme des mesures réelles.
+// Génère des séries démo déterministes (isDemo: true) de Hooper et sRPE sur 56 jours jusqu'à aujourd'hui
+// pour illustrer Données RPE, Heatmap ACWR et Graphique de charge sans jamais les présenter comme des mesures réelles.
 function deterministicHash(str: string): number {
   let h = 2166136261
   for (let i = 0; i < str.length; i++) {
@@ -118,46 +157,81 @@ function deterministicHash(str: string): number {
 }
 
 export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: SrpeEntry[] } {
-  const refDate = rawSeed.meta.dateReferenceSportive // 2026-12-13
-  // Sélectionne 16 joueurs répartis sur les 4 équipes actives (dont 2 profils en vigilance/alerte)
+  const refDate = todayIso()
+  // Sélectionne jusqu'à 6 joueurs par équipe (24 max) répartis entre Avants et Trois-quarts
   const sampleIds: string[] = []
+  const seen = new Set<string>()
   for (const eq of EQUIPES_SEED) {
-    const teamPlayers = PLAYERS_SEED.filter(p => p.equipePrincipaleId === eq.id).slice(0, 4)
-    for (const p of teamPlayers) sampleIds.push(p.id)
+    const teamPlayers = PLAYERS_SEED.filter(p => p.equipePrincipaleId === eq.id)
+    const avants = teamPlayers.filter(p => p.ligne === 'Avant').slice(0, 3)
+    const tq = teamPlayers.filter(p => p.ligne === 'Trois-quarts').slice(0, 3)
+    for (const p of [...avants, ...tq]) {
+      if (!seen.has(p.id)) {
+        seen.add(p.id)
+        sampleIds.push(p.id)
+      }
+    }
   }
 
   const wellness: WellnessEntry[] = []
   const srpe: SrpeEntry[] = []
 
-  // Rythme type rugby amateur/fédéral : mardi terrain, jeudi terrain, dimanche match, mercredi récup légère
-  const trainingDays = [
-    { dow: 2, type: 'Terrain' as TypeSeanceSrpe, baseRpe: 6, baseMin: 80 },
-    { dow: 4, type: 'Terrain' as TypeSeanceSrpe, baseRpe: 5.5, baseMin: 75 },
-    { dow: 0, type: 'Match' as TypeSeanceSrpe, baseRpe: 8, baseMin: 75 }
+  // Rythme type rugby fédéral : mardi terrain, jeudi terrain, vendredi physique terrain / récup, dimanche match
+  const trainingDays: { dow: number; type: TypeSeanceSrpe; baseRpe: number; baseMin: number }[] = [
+    { dow: 2, type: 'Terrain', baseRpe: 6, baseMin: 80 },
+    { dow: 4, type: 'Terrain', baseRpe: 6.5, baseMin: 75 },
+    { dow: 5, type: 'Physique terrain', baseRpe: 4.5, baseMin: 50 },
+    { dow: 0, type: 'Match', baseRpe: 8, baseMin: 75 }
   ]
 
   sampleIds.forEach((pid, idx) => {
-    const isHighLoad = idx === 1 || idx === 6
-    const isUnderLoad = idx === 4 || idx === 11
-    const isHooperAlert = idx === 1 || idx === 9
+    // Répartition volontaire sur les 4 zones ACWR pour chaque équipe (6 joueurs par équipe)
+    const slotInTeam = idx % 6
+    const profile: 'ok' | 'warn' | 'danger' | 'under' =
+      slotInTeam === 1
+        ? 'danger'
+        : slotInTeam === 2
+        ? 'warn'
+        : slotInTeam === 4
+        ? 'under'
+        : 'ok'
+    const isHooperAlert = slotInTeam === 1
 
-    for (let offset = 27; offset >= 0; offset--) {
+    const recentWindow = 13 // ~7 dernières saisies
+
+    for (let offset = 55; offset >= 0; offset--) {
       const d = addDays(refDate, -offset)
       const dow = new Date(`${d}T12:00:00`).getDay()
       const seed = deterministicHash(`${pid}-${d}`)
 
-      // sRPE sur les jours de séance / match
       const slot = trainingDays.find(t => t.dow === dow)
       if (slot) {
         let rpe = slot.baseRpe + ((seed % 3) - 1) * 0.5
         let duree = slot.baseMin + ((seed % 5) - 2) * 5
-        if (isHighLoad && offset <= 6) {
-          rpe = Math.min(9.5, rpe + 1.5)
-          duree += 15
-        } else if (isUnderLoad && offset <= 6) {
-          rpe = Math.max(2.5, rpe - 2)
-          duree = Math.max(30, duree - 25)
+
+        if (profile === 'danger') {
+          if (offset > recentWindow) {
+            rpe = Math.max(3, rpe - 1.5)
+            duree = Math.max(40, duree - 20)
+          } else {
+            rpe = Math.min(9.5, rpe + 2)
+            duree = duree + 20
+          }
+        } else if (profile === 'warn') {
+          if (offset > recentWindow) {
+            rpe = Math.max(3.5, rpe - 1)
+            duree = Math.max(45, duree - 10)
+          } else {
+            rpe = Math.min(9, rpe + 1.5)
+            duree = duree + 12
+          }
+        } else if (profile === 'under') {
+          if (offset <= recentWindow) {
+            rpe = Math.max(2, rpe - 3)
+            duree = Math.max(25, duree - 35)
+          }
         }
+
         rpe = Math.round(Math.max(1, Math.min(10, rpe)) * 2) / 2
         const chargeUA = Math.round(rpe * duree)
         srpe.push({
@@ -173,12 +247,14 @@ export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: S
         })
       }
 
-      // Hooper sur les 7 derniers jours (mardi, jeudi, samedi, dimanche)
-      if (offset <= 6 && (dow === 2 || dow === 4 || dow === 6 || dow === 0)) {
-        const base = isHooperAlert && offset <= 1 ? 5 : 2
+      // Hooper sur les 42 derniers jours (jours d'entraînement et de match)
+      if (offset <= 41 && (dow === 2 || dow === 4 || dow === 5 || dow === 0)) {
+        const high = isHooperAlert && offset <= 5
+        const mod = profile === 'warn' && offset <= 5
+        const base = high ? 5 : mod ? 3 : 2
         const sommeil = Math.min(7, Math.max(1, base + (seed % 2)))
-        const fatigue = Math.min(7, Math.max(1, base + ((seed >> 2) % 3) - (isHooperAlert && offset <= 1 ? 0 : 1)))
-        const stress = Math.min(7, Math.max(1, (isHooperAlert && offset <= 1 ? 4 : 2) + ((seed >> 4) % 2)))
+        const fatigue = Math.min(7, Math.max(1, base + ((seed >> 2) % 3) - (high ? 0 : 1)))
+        const stress = Math.min(7, Math.max(1, (high ? 4 : 2) + ((seed >> 4) % 2)))
         const courbatures = Math.min(7, Math.max(1, base + ((seed >> 6) % 2)))
         const total = sommeil + fatigue + stress + courbatures
         wellness.push({
@@ -198,6 +274,135 @@ export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: S
   })
 
   return { wellness, srpe }
+}
+
+export function buildDemoDisciplineCards(): DisciplineCardRecord[] {
+  const f3Players = PLAYERS_SEED.filter(p => p.equipePrincipaleId === 'team-f3')
+  const f2fPlayers = PLAYERS_SEED.filter(p => p.equipePrincipaleId === 'team-f2f')
+  const today = todayIso()
+  const out: DisciplineCardRecord[] = []
+
+  if (f3Players[2]) {
+    out.push({
+      id: 'demo-card-01',
+      joueurId: f3Players[2].id,
+      equipeId: 'team-f3',
+      couleur: 'jaune',
+      dateMatch: addDays(today, -14),
+      adversaire: 'RC Puilboreau',
+      minute: 54,
+      motif: 'Fautes répétées (équipe / joueur)',
+      statut: 'Enregistré',
+      matchsSuspension: null,
+      dateFinSuspension: null,
+      note: 'Exclusion temporaire 10 min · à surveiller sur le cumul saison.',
+      isDemo: true
+    })
+  }
+  if (f3Players[5]) {
+    out.push({
+      id: 'demo-card-02',
+      joueurId: f3Players[5].id,
+      equipeId: 'team-f3',
+      couleur: 'rouge',
+      dateMatch: addDays(today, -7),
+      adversaire: 'SC Chinon',
+      minute: 68,
+      motif: 'Plaquage dangereux / contact tête',
+      statut: 'En commission',
+      matchsSuspension: 2,
+      dateFinSuspension: addDays(today, 21),
+      note: 'Dossier discipline en attente de décision de commission régionale FFR.',
+      isDemo: true
+    })
+  }
+  if (f2fPlayers[1]) {
+    out.push({
+      id: 'demo-card-03',
+      joueurId: f2fPlayers[1].id,
+      equipeId: 'team-f2f',
+      couleur: 'jaune',
+      dateMatch: addDays(today, -10),
+      adversaire: 'Stade Rochelais (F2)',
+      minute: 39,
+      motif: 'Hors-jeu / Antijeu en zone de marque',
+      statut: 'Enregistré',
+      matchsSuspension: null,
+      dateFinSuspension: null,
+      note: '1er carton jaune de la saison.',
+      isDemo: true
+    })
+  }
+
+  return out
+}
+
+export function buildDemoTrainingSessions(): TrainingSession[] {
+  const today = todayIso()
+  return [
+    {
+      id: 'demo-sess-01',
+      titre: 'Séance collective — Conquête & jeu au large',
+      date: addDays(today, 1),
+      heure: '19:30',
+      equipeIds: ['team-f3', 'team-exb'],
+      typeSeance: 'Terrain',
+      terrain: 'Stade Paul-Rébeilleau',
+      dureeMin: 80,
+      rpeCible: 6.5,
+      chargeEstimeeUA: 520,
+      blocs: [
+        { id: 'b1', nom: 'Activation & passe courte', categorie: 'Échauffement', dureeMin: 15, rpe: 4 },
+        { id: 'b2', nom: 'Touches / mêlées & lancements', categorie: 'Jeu au pied / Conquête', dureeMin: 25, rpe: 6 },
+        { id: 'b3', nom: 'Opposition dirigée haute intensité', categorie: 'Collectif', dureeMin: 30, rpe: 8.5 },
+        { id: 'b4', nom: 'Mobilité & retour au calme', categorie: 'Retour au calme', dureeMin: 10, rpe: 3 }
+      ],
+      objectif: 'Stabiliser les lancements en touche et le replacement défensif sur 3 temps de jeu.',
+      statut: 'Planifiée',
+      isDemo: true
+    },
+    {
+      id: 'demo-sess-02',
+      titre: 'Mise en place & vitesse terrain — Mandragores',
+      date: addDays(today, 2),
+      heure: '19:15',
+      equipeIds: ['team-f2f', 'team-fregx'],
+      typeSeance: 'Physique terrain',
+      terrain: 'Plaine de Jeux des Sablons (Terrain 1)',
+      dureeMin: 65,
+      rpeCible: 6,
+      chargeEstimeeUA: 390,
+      blocs: [
+        { id: 'b5', nom: 'Échauffement appuis & réactivité', categorie: 'Échauffement', dureeMin: 15, rpe: 4 },
+        { id: 'b6', nom: 'Répétitions vitesse 20–40 m', categorie: 'Physique terrain', dureeMin: 20, rpe: 7.5 },
+        { id: 'b7', nom: 'Jeu à effectif réduit sur largeur', categorie: 'Collectif', dureeMin: 20, rpe: 7 },
+        { id: 'b8', nom: 'Étirements & débriefing', categorie: 'Retour au calme', dureeMin: 10, rpe: 3 }
+      ],
+      objectif: 'Maintenir la fraîcheur et la vitesse d’exécution avant la journée du week-end.',
+      statut: 'Planifiée',
+      isDemo: true
+    },
+    {
+      id: 'demo-sess-03',
+      titre: 'Récupération active post-match',
+      date: addDays(today, -2),
+      heure: '19:00',
+      equipeIds: ['team-f3', 'team-exb'],
+      typeSeance: 'Récupération',
+      terrain: 'Plaine de Jeux des Sablons (Terrain 2)',
+      dureeMin: 45,
+      rpeCible: 3,
+      chargeEstimeeUA: 135,
+      blocs: [
+        { id: 'b9', nom: 'Footing léger & mobilité hanche/cheville', categorie: 'Échauffement', dureeMin: 20, rpe: 2.5 },
+        { id: 'b10', nom: 'Jeu de passes sans contact', categorie: 'Technique', dureeMin: 15, rpe: 3.5 },
+        { id: 'b11', nom: 'Auto-massages & respiration', categorie: 'Retour au calme', dureeMin: 10, rpe: 2 }
+      ],
+      objectif: 'Relancer la récupération et contrôler l’indice de Hooper.',
+      statut: 'Réalisée',
+      isDemo: true
+    }
+  ]
 }
 
 // Prépare une feuille de match initiale (ex. prochain match Fédérale 3 Poule 14 : 10/01/2027 vs RC Puilboreau)

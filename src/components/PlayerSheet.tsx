@@ -2,7 +2,7 @@
 // multi-équipes many-to-many, et sections Tests terrain / Blessures / Carton Bleu FFR / Charge.
 
 import { useState } from 'react'
-import { calcAge, fmtDateLong, fmtDateShort, nf, TEAM_SHORT } from '../constants'
+import { calcAge, fmtDateLong, fmtDateShort, nf, REATHLE_CRITERES, TEAM_SHORT } from '../constants'
 import {
   activeConcussionOf,
   activeInjuryOf,
@@ -14,6 +14,7 @@ import {
 import { fmtNull, fmtToFill, isCaptainRole, passerelleOtherTeamsLabel } from '../lib/format'
 import { EQUIPES_SEED, PROTOCOLE_CARTON_BLEU, REFERENTIELS_CONDITIONNELS } from '../lib/seed'
 import {
+  goToMedical,
   openPlayerSheet,
   setTab as setAppTab,
   togglePlayerTeam,
@@ -21,12 +22,23 @@ import {
   useApp
 } from '../store'
 import type { StatutMedicalBase } from '../types'
+import LoadChart from './LoadChart'
 import { Avatar, DemoBadge, FlagIcon, Icon, Seg, Sheet, StatusPill } from './ui'
 
-type SheetTab = 'profil' | 'tests' | 'blessures' | 'carton_bleu' | 'charge'
+type SheetTab = 'profil' | 'tests' | 'blessures' | 'cartons' | 'charge'
 
 export default function PlayerSheet({ playerId }: { playerId: string }) {
-  const { players, injuries, concussions, testResults, campaigns, srpe, wellness, teamScope } = useApp()
+  const {
+    players,
+    injuries,
+    concussions,
+    disciplineCards,
+    testResults,
+    campaigns,
+    srpe,
+    wellness,
+    teamScope
+  } = useApp()
   const [tab, setTab] = useState<SheetTab>('profil')
 
   const player = players.find(p => p.id === playerId)
@@ -37,6 +49,9 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
   const activeCb = activeConcussionOf(player.id, concussions)
   const allInj = injuries.filter(i => i.joueurId === player.id)
   const allCb = concussions.filter(c => c.joueurId === player.id)
+  const allCards = disciplineCards
+    .filter(c => c.joueurId === player.id)
+    .sort((a, b) => b.dateMatch.localeCompare(a.dateMatch))
   const pTests = testResults
     .filter(r => r.joueurId === player.id)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -83,7 +98,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
           { value: 'profil', label: 'Profil' },
           { value: 'tests', label: 'Tests terrain', count: pTests.length },
           { value: 'blessures', label: 'Blessures', count: allInj.length },
-          { value: 'carton_bleu', label: 'Carton Bleu', count: allCb.length },
+          { value: 'cartons', label: 'Cartons', count: allCb.length + allCards.length },
           { value: 'charge', label: 'Charge' }
         ]}
       />
@@ -384,6 +399,11 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
                   {i.dateRetourEstimee ? fmtDateShort(i.dateRetourEstimee) : '—'} · Phase {i.phase}
                 </div>
                 <div className="small muted">Référent médical : {i.referentMedical}</div>
+                {i.reathleEtapes && i.reathleEtapes.length > 0 && (
+                  <div className="small muted num">
+                    Réathlétisation : {i.reathleEtapes.length}/{REATHLE_CRITERES.length} critères validés
+                  </div>
+                )}
                 {i.note && <div className="small">{i.note}</div>}
               </div>
             ))
@@ -394,74 +414,121 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
               className="btn sm ghost"
               onClick={() => {
                 openPlayerSheet(null)
-                setAppTab('medical')
+                goToMedical('injuries')
               }}
             >
-              Gérer dans Médical
+              Gérer Blessures & Réathlé
             </button>
           </div>
         </div>
       )}
 
-      {tab === 'carton_bleu' && (
+      {tab === 'cartons' && (
         <div className="stack">
-          {allCb.length === 0 ? (
-            <div className="empty-state">Aucun dossier Carton Bleu FFR enregistré pour cet athlète.</div>
+          {allCb.length === 0 && allCards.length === 0 ? (
+            <div className="empty-state">Aucun carton (Bleu FFR, Jaune ou Rouge) enregistré pour cet athlète.</div>
           ) : (
-            allCb.map(c => {
-              const tranche = PROTOCOLE_CARTON_BLEU.tranchesAge[c.trancheAge]
-              const retourMax =
-                c.datesSeuils.retourMatchMax ??
-                (c.recidiveNumero >= 3
-                  ? computeConcussionThresholds(c.dateIncident, c.trancheAge, c.recidiveNumero).retourMatchMax
-                  : null)
-              return (
-                <div key={c.id} className="card-elev stack" style={{ gap: 8 }}>
+            <>
+              {allCb.map(c => {
+                const tranche = PROTOCOLE_CARTON_BLEU.tranchesAge[c.trancheAge]
+                const retourMax =
+                  c.datesSeuils.retourMatchMax ??
+                  (c.recidiveNumero >= 3
+                    ? computeConcussionThresholds(c.dateIncident, c.trancheAge, c.recidiveNumero)
+                        .retourMatchMax
+                    : null)
+                return (
+                  <div key={c.id} className="card-elev stack" style={{ gap: 8 }}>
+                    <div className="row-between">
+                      <strong>
+                        Carton Bleu FFR · Palier {c.palierActuel}/6 ({tranche.libelle} ·{' '}
+                        {c.recidiveNumero === 1
+                          ? '1re'
+                          : c.recidiveNumero === 2
+                          ? '2e'
+                          : `${c.recidiveNumero}e+`}
+                        )
+                      </strong>
+                      <div className="row">
+                        {c.isDemo && <DemoBadge label={c.badge || 'SIMULATION DÉMO'} />}
+                        <span className={`pill ${c.closed ? 'ok' : 'blue'}`}>
+                          {c.closed ? 'Validé FFR — Apte' : 'Indisponible — Carton Bleu'}
+                        </span>
+                      </div>
+                    </div>
+                    {c.recidiveNumero >= 3 && (
+                      <div
+                        className="info-banner"
+                        style={{
+                          background: 'var(--warn-soft)',
+                          color: 'var(--warn-ink)',
+                          padding: '8px 10px'
+                        }}
+                      >
+                        <Icon name="alert" size={14} />
+                        <span>
+                          <strong>Avis neurologue obligatoire</strong> (arrêt J+90 à J+180)
+                        </span>
+                      </div>
+                    )}
+                    <div className="track">
+                      {[1, 2, 3, 4, 5, 6].map(step => (
+                        <span
+                          key={step}
+                          className={
+                            c.paliersValides.includes(step)
+                              ? 'done'
+                              : c.palierActuel === step && !c.closed
+                              ? 'blue'
+                              : ''
+                          }
+                        />
+                      ))}
+                    </div>
+                    <div className="small muted num">
+                      Incident {fmtDateShort(c.dateIncident)} · Sans contact{' '}
+                      {fmtDateShort(c.datesSeuils.sansContactMin)} · Contact{' '}
+                      {fmtDateShort(c.datesSeuils.contactMin)} · Match{' '}
+                      {fmtDateShort(c.datesSeuils.retourMatchMin)}
+                      {retourMax ? ` → ${fmtDateShort(retourMax)}` : ''}
+                    </div>
+                    <div className="row small muted" style={{ flexWrap: 'wrap', gap: 10 }}>
+                      <span>Certificat médical : {c.certificatMedicalRecu ? 'Reçu' : 'En attente'}</span>
+                      <span>Commission FFR : {c.validationCommissionRegionale ? 'Validée' : 'En attente'}</span>
+                      <span>Référent : {c.referentMedical}</span>
+                    </div>
+                    {c.note && <div className="small">{c.note}</div>}
+                  </div>
+                )
+              })}
+
+              {allCards.map(card => (
+                <div key={card.id} className="card-elev stack" style={{ gap: 6 }}>
                   <div className="row-between">
                     <strong>
-                      Carton Bleu FFR · Palier {c.palierActuel}/6 ({tranche.libelle} ·{' '}
-                      {c.recidiveNumero === 1 ? '1re' : c.recidiveNumero === 2 ? '2e' : `${c.recidiveNumero}e+`})
+                      {card.couleur === 'rouge' ? 'Carton Rouge' : 'Carton Jaune'} · vs {card.adversaire}
                     </strong>
                     <div className="row">
-                      {c.isDemo && <DemoBadge label={c.badge || 'SIMULATION DÉMO'} />}
-                      <span className={`pill ${c.closed ? 'ok' : 'blue'}`}>
-                        {c.closed ? 'Validé FFR — Apte' : 'Indisponible — Carton Bleu'}
+                      {card.isDemo && <DemoBadge label="DONNÉE DÉMO" />}
+                      <span className={`pill ${card.couleur === 'rouge' ? 'bad' : 'warn'}`}>
+                        {card.statut}
                       </span>
                     </div>
-                  </div>
-                  {c.recidiveNumero >= 3 && (
-                    <div
-                      className="info-banner"
-                      style={{ background: 'var(--warn-soft)', color: 'var(--warn-ink)', padding: '8px 10px' }}
-                    >
-                      <Icon name="alert" size={14} />
-                      <span>
-                        <strong>Avis neurologue obligatoire</strong> (arrêt J+90 à J+180)
-                      </span>
-                    </div>
-                  )}
-                  <div className="track">
-                    {[1, 2, 3, 4, 5, 6].map(step => (
-                      <span
-                        key={step}
-                        className={c.paliersValides.includes(step) ? 'done' : c.palierActuel === step && !c.closed ? 'blue' : ''}
-                      />
-                    ))}
                   </div>
                   <div className="small muted num">
-                    Incident {fmtDateShort(c.dateIncident)} · Sans contact {fmtDateShort(c.datesSeuils.sansContactMin)} ·
-                    Contact {fmtDateShort(c.datesSeuils.contactMin)} · Match {fmtDateShort(c.datesSeuils.retourMatchMin)}
-                    {retourMax ? ` → ${fmtDateShort(retourMax)}` : ''}
+                    {fmtDateShort(card.dateMatch)} · {TEAM_SHORT[card.equipeId]}
+                    {card.minute !== null ? ` · ${card.minute}e min` : ''} · {card.motif}
                   </div>
-                  <div className="row small muted" style={{ flexWrap: 'wrap', gap: 10 }}>
-                    <span>Certificat médical : {c.certificatMedicalRecu ? 'Reçu' : 'En attente'}</span>
-                    <span>Commission FFR : {c.validationCommissionRegionale ? 'Validée' : 'En attente'}</span>
-                    <span>Référent : {c.referentMedical}</span>
-                  </div>
-                  {c.note && <div className="small">{c.note}</div>}
+                  {card.matchsSuspension !== null && card.matchsSuspension > 0 && (
+                    <div className="small muted num">
+                      Suspension : {card.matchsSuspension} match{card.matchsSuspension > 1 ? 's' : ''}
+                      {card.dateFinSuspension ? ` (jusqu’au ${fmtDateShort(card.dateFinSuspension)})` : ''}
+                    </div>
+                  )}
+                  {card.note && <div className="small">{card.note}</div>}
                 </div>
-              )
-            })
+              ))}
+            </>
           )}
           <div className="row" style={{ justifyContent: 'flex-end' }}>
             <button
@@ -469,10 +536,10 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
               className="btn sm ghost"
               onClick={() => {
                 openPlayerSheet(null)
-                setAppTab('medical')
+                goToMedical('cartons')
               }}
             >
-              Ouvrir le protocole dans Médical
+              Ouvrir Cartons dans Médical
             </button>
           </div>
         </div>
@@ -518,6 +585,15 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
               <strong>Hooper ({fmtDateShort(load.dernierHooper.date)}) :</strong> Sommeil {load.dernierHooper.sommeil}/7 · Fatigue {load.dernierHooper.fatigue}/7 · Stress {load.dernierHooper.stress}/7 · Courbatures {load.dernierHooper.courbatures}/7
             </div>
           )}
+          <LoadChart
+            id={`player-${player.id}`}
+            entries={srpe}
+            wellness={wellness}
+            players={[player]}
+            injuries={allInj}
+            period={42}
+            scopeLabel={player.nomComplet}
+          />
           <div className="info-banner" style={{ padding: '9px 12px' }}>
             <Icon name="info" size={14} />
             <span>{REFERENTIELS_CONDITIONNELS.srpeAcwr.avertissement}</span>

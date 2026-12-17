@@ -15,6 +15,8 @@ import {
 } from './lib/calc'
 import type { OvalePreviewRow } from './lib/csvOvale'
 import {
+  buildDemoDisciplineCards,
+  buildDemoTrainingSessions,
   buildDemoWellnessAndSrpe,
   buildInitialLineups,
   DEMO_CAMPAIGNS,
@@ -26,6 +28,7 @@ import {
 import {
   campaignToRow,
   concussionToRow,
+  disciplineCardToRow,
   enqueueSupabase,
   flushSupabaseQueue,
   injuryToRow,
@@ -37,18 +40,23 @@ import {
   supabase,
   SUPABASE_ENABLED,
   testResultToRow,
+  trainingSessionToRow,
   uid,
   wellnessToRow
 } from './lib/supabase'
 import type {
   ConcussionRecord,
   ContexteBlessure,
+  DisciplineCardRecord,
   Genre,
   GraviteBlessure,
   InjuryRecord,
   LigneRugby,
   MatchLineup,
+  PhaseBlessure,
   Player,
+  QuickCreateMode,
+  RehabLogEntry,
   SrpeEntry,
   StatutBlessure,
   StatutEffectif,
@@ -61,16 +69,23 @@ import type {
   TestResult,
   Theme,
   ToastItem,
+  TrainingSession,
   TrancheAgeFFR,
   TypeSeanceSrpe,
   WellnessEntry
 } from './types'
+
+export type MedicalSubTab = 'injuries' | 'cartons'
+export type LoadSubTab = 'overview' | 'seances' | 'hooper' | 'srpe'
 
 export interface AppState {
   theme: Theme
   tab: TabId
   teamScope: TeamScope
   squadStatutFilter: 'all' | StatutEffectif
+  medicalSubTab: MedicalSubTab
+  loadSubTab: LoadSubTab
+  quickCreateMode: QuickCreateMode | null
   selectedPlayerId: string | null
   clubInfoOpen: boolean
   meteoOpen: boolean
@@ -81,6 +96,8 @@ export interface AppState {
   players: Player[]
   injuries: InjuryRecord[]
   concussions: ConcussionRecord[]
+  disciplineCards: DisciplineCardRecord[]
+  trainingSessions: TrainingSession[]
   campaigns: TestCampaign[]
   testResults: TestResult[]
   lineups: MatchLineup[]
@@ -118,12 +135,17 @@ function readInitialScope(): TeamScope {
 }
 
 const demoLoad = buildDemoWellnessAndSrpe()
+const demoCards = buildDemoDisciplineCards()
+const demoSessions = buildDemoTrainingSessions()
 
 let state: AppState = {
   theme: readInitialTheme(),
   tab: 'dashboard',
   teamScope: readInitialScope(),
   squadStatutFilter: 'all',
+  medicalSubTab: 'injuries',
+  loadSubTab: 'overview',
+  quickCreateMode: null,
   selectedPlayerId: null,
   clubInfoOpen: false,
   meteoOpen: false,
@@ -132,8 +154,14 @@ let state: AppState = {
   authEmail: null,
   pendingSync: pendingSyncCount(),
   players: PLAYERS_SEED.map(p => ({ ...p, equipeIds: [...p.equipeIds], roles: [...p.roles] })),
-  injuries: DEMO_INJURIES.map(i => ({ ...i })),
+  injuries: DEMO_INJURIES.map(i => ({
+    ...i,
+    reathleEtapes: i.reathleEtapes ? [...i.reathleEtapes] : [],
+    suiviReathle: i.suiviReathle ? i.suiviReathle.map(e => ({ ...e })) : []
+  })),
   concussions: DEMO_CONCUSSIONS.map(c => ({ ...c, paliersValides: [...c.paliersValides] })),
+  disciplineCards: demoCards.map(c => ({ ...c })),
+  trainingSessions: demoSessions.map(s => ({ ...s, equipeIds: [...s.equipeIds], blocs: s.blocs.map(b => ({ ...b })) })),
   campaigns: DEMO_CAMPAIGNS.map(c => ({ ...c })),
   testResults: DEMO_TEST_RESULTS.map(r => ({ ...r })),
   lineups: buildInitialLineups(PLAYERS_SEED),
@@ -203,6 +231,26 @@ export function goToSquadWithStatus(statut: 'all' | StatutEffectif) {
   setState({ tab: 'squad', squadStatutFilter: statut })
 }
 
+export function setMedicalSubTab(medicalSubTab: MedicalSubTab) {
+  setState({ medicalSubTab })
+}
+
+export function goToMedical(subTab: MedicalSubTab) {
+  setState({ tab: 'medical', medicalSubTab: subTab })
+}
+
+export function setLoadSubTab(loadSubTab: LoadSubTab) {
+  setState({ loadSubTab })
+}
+
+export function goToLoad(subTab: LoadSubTab) {
+  setState({ tab: 'load', loadSubTab: subTab })
+}
+
+export function openQuickCreate(quickCreateMode: QuickCreateMode | null) {
+  setState({ quickCreateMode })
+}
+
 export function setClubInfoOpen(clubInfoOpen: boolean) {
   setState({ clubInfoOpen })
 }
@@ -238,6 +286,8 @@ export async function initSupabaseSync() {
         players: snap.players,
         injuries: snap.injuries,
         concussions: snap.concussions,
+        disciplineCards: snap.disciplineCards,
+        trainingSessions: snap.trainingSessions,
         campaigns: snap.campaigns,
         testResults: snap.testResults,
         lineups: snap.lineups.length ? snap.lineups : buildInitialLineups(snap.players),
@@ -475,12 +525,30 @@ export function declareInjury(input: {
   type: string
   gravite: GraviteBlessure
   contexte: ContexteBlessure
+  phase?: PhaseBlessure
   dateDebut: string
   dateRetourEstimee: string | null
   statut: StatutBlessure
   referentMedical?: string
   note: string
+  reathleEtapes?: string[]
+  douleurEvaInitiale?: number | null
 }) {
+  const initialPhase: PhaseBlessure =
+    input.phase ?? (input.statut === 'Reprise aménagée' ? 'Reprise' : 'Blessure')
+  const suiviInitial: RehabLogEntry[] =
+    input.douleurEvaInitiale !== undefined && input.douleurEvaInitiale !== null
+      ? [
+          {
+            id: uid('reh'),
+            date: input.dateDebut,
+            phase: initialPhase,
+            douleurEva: input.douleurEvaInitiale,
+            note: input.note || 'Bilan initial déclaré.'
+          }
+        ]
+      : []
+
   const rec: InjuryRecord = {
     id: uid('inj'),
     joueurId: input.joueurId,
@@ -491,18 +559,167 @@ export function declareInjury(input: {
     type: input.type,
     gravite: input.gravite,
     contexte: input.contexte,
-    phase: input.statut === 'Reprise aménagée' ? 'Reprise' : 'Blessure',
+    phase: initialPhase,
     dateDebut: input.dateDebut,
     dateRetourEstimee: input.dateRetourEstimee,
     statut: input.statut,
     referentMedical: input.referentMedical?.trim() || 'Dr Alain Verneau',
     note: input.note,
+    reathleEtapes: input.reathleEtapes ? [...input.reathleEtapes] : [],
+    suiviReathle: suiviInitial,
     isDemo: false,
     closed: false
   }
   setState({ injuries: [rec, ...state.injuries] })
   enqueueSupabase({ table: 'spr_injuries', action: 'upsert', payload: [injuryToRow(rec)] }, m => toast(m, 'bad'))
-  toast('Blessure enregistrée.', 'ok')
+  toast('Blessure & suivi réathlétisation enregistrés.', 'ok')
+}
+
+export function toggleInjuryReathleStep(injuryId: string, stepId: string) {
+  let updated: InjuryRecord | null = null
+  const next = state.injuries.map(i => {
+    if (i.id !== injuryId) return i
+    const prev = i.reathleEtapes ?? []
+    const exists = prev.includes(stepId)
+    const reathleEtapes = exists ? prev.filter(s => s !== stepId) : [...prev, stepId]
+    updated = { ...i, reathleEtapes }
+    return updated
+  })
+  setState({ injuries: next })
+  if (updated) {
+    enqueueSupabase({ table: 'spr_injuries', action: 'upsert', payload: [injuryToRow(updated)] }, m => toast(m, 'bad'))
+  }
+}
+
+export function addInjuryRehabLog(injuryId: string, entry: Omit<RehabLogEntry, 'id'>) {
+  let updated: InjuryRecord | null = null
+  const log: RehabLogEntry = { id: uid('reh'), ...entry }
+  const next = state.injuries.map(i => {
+    if (i.id !== injuryId) return i
+    const nextPhase = entry.phase !== 'Clôturée' ? entry.phase : i.phase
+    updated = {
+      ...i,
+      phase: nextPhase,
+      statut: nextPhase === 'Reprise' ? 'Reprise aménagée' : i.statut,
+      suiviReathle: [log, ...(i.suiviReathle ?? [])]
+    }
+    return updated
+  })
+  setState({ injuries: next })
+  if (updated) {
+    enqueueSupabase({ table: 'spr_injuries', action: 'upsert', payload: [injuryToRow(updated)] }, m => toast(m, 'bad'))
+    toast('Étape de réathlétisation ajoutée.', 'ok')
+  }
+}
+
+export function deleteInjuryRehabLog(injuryId: string, logId: string) {
+  let updated: InjuryRecord | null = null
+  const next = state.injuries.map(i => {
+    if (i.id !== injuryId) return i
+    updated = { ...i, suiviReathle: (i.suiviReathle ?? []).filter(l => l.id !== logId) }
+    return updated
+  })
+  setState({ injuries: next })
+  if (updated) {
+    enqueueSupabase({ table: 'spr_injuries', action: 'upsert', payload: [injuryToRow(updated)] }, m => toast(m, 'bad'))
+    toast('Note de suivi supprimée.', 'info')
+  }
+}
+
+// ---------- Mutations Cartons disciplinaires (Jaune & Rouge) ----------
+
+export function addDisciplineCard(input: Omit<DisciplineCardRecord, 'id' | 'isDemo'>) {
+  const card: DisciplineCardRecord = {
+    id: uid('card'),
+    ...input,
+    isDemo: false
+  }
+  setState({ disciplineCards: [card, ...state.disciplineCards] })
+  enqueueSupabase(
+    { table: 'spr_discipline_cards', action: 'upsert', payload: [disciplineCardToRow(card)] },
+    m => toast(m, 'bad')
+  )
+  toast(
+    card.couleur === 'rouge'
+      ? 'Carton Rouge enregistré · dossier discipline ouvert.'
+      : 'Carton Jaune enregistré.',
+    card.couleur === 'rouge' ? 'bad' : 'warn'
+  )
+}
+
+export function updateDisciplineCard(
+  id: string,
+  patch: Partial<Omit<DisciplineCardRecord, 'id' | 'joueurId'>>
+) {
+  let updated: DisciplineCardRecord | null = null
+  const next = state.disciplineCards.map(c => {
+    if (c.id !== id) return c
+    updated = { ...c, ...patch }
+    return updated
+  })
+  setState({ disciplineCards: next })
+  if (updated) {
+    enqueueSupabase(
+      { table: 'spr_discipline_cards', action: 'upsert', payload: [disciplineCardToRow(updated)] },
+      m => toast(m, 'bad')
+    )
+    toast('Carton mis à jour.', 'ok')
+  }
+}
+
+export function deleteDisciplineCard(id: string) {
+  setState({ disciplineCards: state.disciplineCards.filter(c => c.id !== id) })
+  enqueueSupabase({ table: 'spr_discipline_cards', action: 'delete', match: { id } }, m => toast(m, 'bad'))
+  toast('Carton supprimé.', 'info')
+}
+
+// ---------- Mutations Séances (Terrain / Physique terrain / Récupération) ----------
+
+export function saveTrainingSession(
+  input: Omit<TrainingSession, 'id' | 'isDemo'> & { id?: string }
+): TrainingSession {
+  const existing = input.id ? state.trainingSessions.find(s => s.id === input.id) : undefined
+  const sess: TrainingSession = {
+    ...input,
+    id: existing?.id ?? uid('sess'),
+    isDemo: false
+  }
+  const next = existing
+    ? state.trainingSessions.map(s => (s.id === existing.id ? sess : s))
+    : [sess, ...state.trainingSessions]
+  setState({ trainingSessions: next })
+  enqueueSupabase(
+    { table: 'spr_training_sessions', action: 'upsert', payload: [trainingSessionToRow(sess)] },
+    m => toast(m, 'bad')
+  )
+  toast(existing ? `Séance « ${sess.titre} » mise à jour.` : `Séance « ${sess.titre} » créée.`, 'ok')
+  return sess
+}
+
+export function toggleTrainingSessionStatus(id: string) {
+  const prev = state.trainingSessions.find(s => s.id === id)
+  if (!prev) return
+  const updated: TrainingSession = {
+    ...prev,
+    statut: prev.statut === 'Réalisée' ? 'Planifiée' : 'Réalisée'
+  }
+  setState({
+    trainingSessions: state.trainingSessions.map(s => (s.id === id ? updated : s))
+  })
+  enqueueSupabase(
+    { table: 'spr_training_sessions', action: 'upsert', payload: [trainingSessionToRow(updated)] },
+    m => toast(m, 'bad')
+  )
+  toast(
+    updated.statut === 'Réalisée' ? 'Séance marquée comme réalisée.' : 'Séance repassée en planifiée.',
+    'ok'
+  )
+}
+
+export function deleteTrainingSession(id: string) {
+  setState({ trainingSessions: state.trainingSessions.filter(s => s.id !== id) })
+  enqueueSupabase({ table: 'spr_training_sessions', action: 'delete', match: { id } }, m => toast(m, 'bad'))
+  toast('Séance supprimée.', 'info')
 }
 
 export function updateInjury(
@@ -878,4 +1095,10 @@ export function recordSrpe(input: {
   setState({ srpe: [entry, ...state.srpe] })
   enqueueSupabase({ table: 'spr_srpe_entries', action: 'upsert', payload: [srpeToRow(entry)] }, m => toast(m, 'bad'))
   toast(`Séance enregistrée · ${chargeUA} UA.`, 'ok')
+}
+
+export function deleteSrpeEntry(id: string) {
+  setState({ srpe: state.srpe.filter(e => e.id !== id) })
+  enqueueSupabase({ table: 'spr_srpe_entries', action: 'delete', match: { id } }, m => toast(m, 'bad'))
+  toast('Saisie sRPE supprimée.', 'info')
 }

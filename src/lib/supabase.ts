@@ -5,12 +5,17 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type {
   ConcussionRecord,
+  DisciplineCardRecord,
   InjuryRecord,
   MatchLineup,
   Player,
+  RehabLogEntry,
+  SessionBlock,
   SrpeEntry,
+  TeamId,
   TestCampaign,
   TestResult,
+  TrainingSession,
   WellnessEntry
 } from '../types'
 
@@ -192,6 +197,8 @@ export function injuryToRow(i: InjuryRecord): Row {
     statut: i.statut,
     referent_medical: i.referentMedical,
     note: i.note,
+    reathle_etapes: i.reathleEtapes ?? [],
+    suivi_reathle: i.suiviReathle ?? [],
     is_demo: i.isDemo,
     closed: !!i.closed,
     updated_at: new Date().toISOString()
@@ -215,6 +222,8 @@ export function rowToInjury(r: Row): InjuryRecord {
     statut: (r.statut as InjuryRecord['statut']) || 'Indisponible',
     referentMedical: String(r.referent_medical || 'Dr Alain Verneau'),
     note: String(r.note || ''),
+    reathleEtapes: Array.isArray(r.reathle_etapes) ? (r.reathle_etapes as string[]) : [],
+    suiviReathle: Array.isArray(r.suivi_reathle) ? (r.suivi_reathle as RehabLogEntry[]) : [],
     isDemo: Boolean(r.is_demo),
     badge: r.is_demo ? 'DONNÉE DÉMO' : undefined,
     closed: Boolean(r.closed)
@@ -408,10 +417,91 @@ export function rowToSrpe(r: Row): SrpeEntry {
   }
 }
 
+export function disciplineCardToRow(c: DisciplineCardRecord): Row {
+  return {
+    id: c.id,
+    joueur_id: c.joueurId,
+    equipe_id: c.equipeId,
+    couleur: c.couleur,
+    date_match: c.dateMatch,
+    adversaire: c.adversaire,
+    minute: c.minute,
+    motif: c.motif,
+    statut: c.statut,
+    matchs_suspension: c.matchsSuspension,
+    date_fin_suspension: c.dateFinSuspension,
+    note: c.note,
+    is_demo: c.isDemo,
+    updated_at: new Date().toISOString()
+  }
+}
+
+export function rowToDisciplineCard(r: Row): DisciplineCardRecord {
+  return {
+    id: String(r.id),
+    joueurId: String(r.joueur_id),
+    equipeId: (r.equipe_id as TeamId) || 'team-f3',
+    couleur: r.couleur === 'rouge' ? 'rouge' : 'jaune',
+    dateMatch: String(r.date_match),
+    adversaire: String(r.adversaire || ''),
+    minute: r.minute !== null && r.minute !== undefined ? Number(r.minute) : null,
+    motif: String(r.motif || ''),
+    statut: (r.statut as DisciplineCardRecord['statut']) || 'Enregistré',
+    matchsSuspension:
+      r.matchs_suspension !== null && r.matchs_suspension !== undefined
+        ? Number(r.matchs_suspension)
+        : null,
+    dateFinSuspension: r.date_fin_suspension ? String(r.date_fin_suspension) : null,
+    note: String(r.note || ''),
+    isDemo: Boolean(r.is_demo)
+  }
+}
+
+export function trainingSessionToRow(s: TrainingSession): Row {
+  return {
+    id: s.id,
+    titre: s.titre,
+    date: s.date,
+    heure: s.heure,
+    equipe_ids: s.equipeIds,
+    type_seance: s.typeSeance,
+    terrain: s.terrain,
+    duree_min: s.dureeMin,
+    rpe_cible: s.rpeCible,
+    charge_estimee_ua: s.chargeEstimeeUA,
+    blocs: s.blocs,
+    objectif: s.objectif,
+    statut: s.statut,
+    is_demo: s.isDemo,
+    updated_at: new Date().toISOString()
+  }
+}
+
+export function rowToTrainingSession(r: Row): TrainingSession {
+  return {
+    id: String(r.id),
+    titre: String(r.titre || 'Séance'),
+    date: String(r.date),
+    heure: String(r.heure || '19:30'),
+    equipeIds: Array.isArray(r.equipe_ids) ? (r.equipe_ids as TeamId[]) : ['team-f3'],
+    typeSeance: (r.type_seance as TrainingSession['typeSeance']) || 'Terrain',
+    terrain: String(r.terrain || 'Stade Paul-Rébeilleau'),
+    dureeMin: Number(r.duree_min || 75),
+    rpeCible: Number(r.rpe_cible || 6),
+    chargeEstimeeUA: Number(r.charge_estimee_ua || 450),
+    blocs: Array.isArray(r.blocs) ? (r.blocs as SessionBlock[]) : [],
+    objectif: String(r.objectif || ''),
+    statut: r.statut === 'Réalisée' ? 'Réalisée' : 'Planifiée',
+    isDemo: Boolean(r.is_demo)
+  }
+}
+
 export interface RemoteSnapshot {
   players: Player[]
   injuries: InjuryRecord[]
   concussions: ConcussionRecord[]
+  disciplineCards: DisciplineCardRecord[]
+  trainingSessions: TrainingSession[]
   campaigns: TestCampaign[]
   testResults: TestResult[]
   lineups: MatchLineup[]
@@ -421,10 +511,12 @@ export interface RemoteSnapshot {
 
 export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
   if (!supabase) return null
-  const [p, inj, cb, camp, res, lin, well, srpe] = await Promise.all([
+  const [p, inj, cb, dc, ts, camp, res, lin, well, srpe] = await Promise.all([
     supabase.from('spr_players').select('*'),
     supabase.from('spr_injuries').select('*'),
     supabase.from('spr_concussions').select('*'),
+    supabase.from('spr_discipline_cards').select('*'),
+    supabase.from('spr_training_sessions').select('*'),
     supabase.from('spr_test_campaigns').select('*'),
     supabase.from('spr_test_results').select('*'),
     supabase.from('spr_match_lineups').select('*'),
@@ -440,6 +532,8 @@ export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
     players: (p.data ?? []).map(r => rowToPlayer(r as Row)),
     injuries: (inj.data ?? []).map(r => rowToInjury(r as Row)),
     concussions: (cb.data ?? []).map(r => rowToConcussion(r as Row)),
+    disciplineCards: dc.error ? [] : (dc.data ?? []).map(r => rowToDisciplineCard(r as Row)),
+    trainingSessions: ts.error ? [] : (ts.data ?? []).map(r => rowToTrainingSession(r as Row)),
     campaigns: (camp.data ?? []).map(r => rowToCampaign(r as Row)),
     testResults: (res.data ?? []).map(r => rowToTestResult(r as Row)),
     lineups: (lin.data ?? []).map(r => rowToLineup(r as Row)),

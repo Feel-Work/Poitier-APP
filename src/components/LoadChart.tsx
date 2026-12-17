@@ -1,0 +1,720 @@
+// Graphique de charge modifiable — Stade Poitevin Rugby (2026-2027)
+// Courbes composables : charge du jour, aiguë, chronique, ratio ACWR, RPE, durée,
+// monotonie, contrainte, et bien-être Hooper (sommeil, fatigue, stress, courbatures).
+// Portée adaptable : Équipe, Poste ou Joueur. Survol/toucher = détail du jour.
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { addDays, fmtDateShort, todayIso } from '../constants'
+import { fmtDec, fosterUA, snapshotFromSorted } from '../lib/loadEngine'
+import type { InjuryRecord, Player, SrpeEntry, WellnessEntry } from '../types'
+import { Seg } from './ui'
+
+type SeriesKey =
+  | 'load'
+  | 'acute'
+  | 'chronic'
+  | 'acwr'
+  | 'rpe'
+  | 'duree'
+  | 'monotony'
+  | 'strain'
+  | 'sommeil'
+  | 'fatigue'
+  | 'stress'
+  | 'courbatures'
+
+type AxisKind = 'ua' | 'ratio' | 'rpe' | 'min' | 'strain' | 'well'
+
+interface SeriesDef {
+  k: SeriesKey
+  label: string
+  color: string
+  ax: AxisKind
+  unit: string
+  nd: number
+  desc: string
+  bar?: boolean
+  dash?: string
+}
+
+export const LOAD_SERIES: SeriesDef[] = [
+  {
+    k: 'load',
+    label: 'Charge du jour',
+    color: 'var(--text-secondary)',
+    ax: 'ua',
+    unit: 'UA',
+    nd: 0,
+    bar: true,
+    desc: 'RPE × durée, toutes les séances du jour'
+  },
+  {
+    k: 'acute',
+    label: 'Aiguë',
+    color: 'var(--captain)',
+    ax: 'ua',
+    unit: 'UA',
+    nd: 0,
+    desc: 'Moyenne des 7 dernières saisies'
+  },
+  {
+    k: 'chronic',
+    label: 'Chronique',
+    color: 'var(--under)',
+    ax: 'ua',
+    unit: 'UA',
+    nd: 0,
+    desc: 'Moyenne des 28 dernières saisies'
+  },
+  {
+    k: 'acwr',
+    label: 'Ratio aiguë / chronique',
+    color: 'var(--ok)',
+    ax: 'ratio',
+    unit: '',
+    nd: 2,
+    desc: 'ACWR : 0,80–1,30 zone optimale, ≥ 1,50 risque élevé'
+  },
+  {
+    k: 'rpe',
+    label: 'RPE',
+    color: 'var(--warn)',
+    ax: 'rpe',
+    unit: '/10',
+    nd: 1,
+    desc: 'Note Borg CR-10 moyenne du jour'
+  },
+  {
+    k: 'duree',
+    label: 'Durée',
+    color: 'var(--text-secondary)',
+    ax: 'min',
+    unit: 'min',
+    nd: 0,
+    dash: '5 4',
+    desc: 'Minutes de séance du jour'
+  },
+  {
+    k: 'monotony',
+    label: 'Monotonie',
+    color: 'var(--blue-ink)',
+    ax: 'ratio',
+    unit: '',
+    nd: 2,
+    desc: 'Moyenne / écart-type des 7 dernières saisies (> 2 = peu de variété)'
+  },
+  {
+    k: 'strain',
+    label: 'Contrainte',
+    color: 'var(--bad)',
+    ax: 'strain',
+    unit: 'UA',
+    nd: 0,
+    desc: 'Somme des 7 dernières saisies × monotonie'
+  },
+  {
+    k: 'sommeil',
+    label: 'Sommeil',
+    color: 'var(--under)',
+    ax: 'well',
+    unit: '/7',
+    nd: 1,
+    dash: '2 3',
+    desc: 'Hooper Sommeil (1 = très bon → 7 = très mauvais)'
+  },
+  {
+    k: 'fatigue',
+    label: 'Fatigue',
+    color: 'var(--primary)',
+    ax: 'well',
+    unit: '/7',
+    nd: 1,
+    dash: '2 3',
+    desc: 'Hooper Fatigue (1 = très frais → 7 = épuisé)'
+  },
+  {
+    k: 'stress',
+    label: 'Stress',
+    color: 'var(--captain)',
+    ax: 'well',
+    unit: '/7',
+    nd: 1,
+    dash: '2 3',
+    desc: 'Hooper Stress (1 = serein → 7 = très stressé)'
+  },
+  {
+    k: 'courbatures',
+    label: 'Courbatures',
+    color: 'var(--warn)',
+    ax: 'well',
+    unit: '/7',
+    nd: 1,
+    dash: '2 3',
+    desc: 'Hooper Courbatures (1 = aucune → 7 = intenses)'
+  }
+]
+
+const AX_ORDER: AxisKind[] = ['ua', 'ratio', 'rpe', 'strain', 'min', 'well']
+
+const PRESETS: [string, SeriesKey[]][] = [
+  ['Aiguë / chronique', ['load', 'acute', 'chronic', 'acwr']],
+  ['RPE', ['rpe', 'load']],
+  ['Monotonie', ['load', 'monotony', 'strain']],
+  ['Bien-être (Hooper)', ['rpe', 'sommeil', 'fatigue', 'stress', 'courbatures']]
+]
+
+const PERIODS = [28, 42, 56, 84]
+
+const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length
+
+function storeLocal(k: string, v?: string): string | null {
+  try {
+    if (v === undefined) return localStorage.getItem(k)
+    localStorage.setItem(k, v)
+  } catch {
+    /* mode privé */
+  }
+  return null
+}
+
+function niceMax(m: number): number {
+  if (m <= 0) return 1
+  const p = 10 ** Math.floor(Math.log10(m))
+  const f = m / p
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p
+}
+
+function fmtVal(x: number, nd: number): string {
+  return nd === 0 ? Math.round(x).toLocaleString('fr-FR') : fmtDec(x, nd)
+}
+
+function computePoints(
+  entries: SrpeEntry[],
+  wellness: WellnessEntry[],
+  players: Player[],
+  days: string[],
+  zero: boolean
+) {
+  const ids = new Set(players.map(p => p.id))
+  const srpeByPlayer = new Map<string, SrpeEntry[]>()
+  for (const e of entries) {
+    if (!ids.has(e.joueurId)) continue
+    const list = srpeByPlayer.get(e.joueurId)
+    if (list) list.push(e)
+    else srpeByPlayer.set(e.joueurId, [e])
+  }
+  srpeByPlayer.forEach(l => l.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)))
+
+  const wellByDate = new Map<string, WellnessEntry[]>()
+  for (const w of wellness) {
+    if (!ids.has(w.joueurId)) continue
+    const list = wellByDate.get(w.date)
+    if (list) list.push(w)
+    else wellByDate.set(w.date, [w])
+  }
+
+  return days.map(day => {
+    const v: Partial<Record<SeriesKey, number>> = {}
+    const acc: Record<SeriesKey, number[]> = {
+      load: [],
+      acute: [],
+      chronic: [],
+      acwr: [],
+      rpe: [],
+      duree: [],
+      monotony: [],
+      strain: [],
+      sommeil: [],
+      fatigue: [],
+      stress: [],
+      courbatures: []
+    }
+
+    let anySrpe = false
+    srpeByPlayer.forEach(rows => {
+      const todayRows = rows.filter(e => e.date === day)
+      if (todayRows.length) {
+        anySrpe = true
+        acc.load.push(todayRows.reduce((t, e) => t + fosterUA(e), 0))
+        acc.duree.push(todayRows.reduce((t, e) => t + e.dureeMin, 0))
+        todayRows.filter(e => zero || e.rpe > 0).forEach(e => acc.rpe.push(e.rpe))
+      }
+    })
+
+    const wDay = wellByDate.get(day) ?? []
+    for (const w of wDay) {
+      acc.sommeil.push(w.sommeil)
+      acc.fatigue.push(w.fatigue)
+      acc.stress.push(w.stress)
+      acc.courbatures.push(w.courbatures)
+    }
+
+    if (anySrpe) {
+      srpeByPlayer.forEach(rows => {
+        const s = snapshotFromSorted(rows, day)
+        if (!s.n) return
+        acc.acute.push(s.acute)
+        acc.chronic.push(s.chronic)
+        if (s.acwr !== null) acc.acwr.push(s.acwr)
+        if (s.monotony !== null) {
+          acc.monotony.push(s.monotony)
+          acc.strain.push(s.strain)
+        }
+      })
+    }
+
+    if (!anySrpe && !wDay.length) {
+      return { day, v, n: 0 }
+    }
+
+    for (const k of Object.keys(acc) as SeriesKey[]) {
+      if (acc[k].length) v[k] = mean(acc[k])
+    }
+
+    return { day, v, n: Math.max(acc.load.length, wDay.length) }
+  })
+}
+
+export default function LoadChart({
+  id,
+  entries,
+  wellness = [],
+  players,
+  injuries = [],
+  period,
+  scopeLabel,
+  zero = false,
+  refDate = todayIso()
+}: {
+  id: string
+  entries: SrpeEntry[]
+  wellness?: WellnessEntry[]
+  players: Player[]
+  injuries?: InjuryRecord[]
+  period?: number
+  scopeLabel?: string
+  zero?: boolean
+  refDate?: string
+}) {
+  const storageKey = `spr-loadchart-${id}`
+  const [on, setOn] = useState<SeriesKey[]>(() => {
+    try {
+      const saved = JSON.parse(storeLocal(storageKey) || 'null')
+      if (Array.isArray(saved) && saved.length) {
+        const valid = saved.filter((k: string) => LOAD_SERIES.some(s => s.k === k)) as SeriesKey[]
+        if (valid.length) return valid
+      }
+    } catch {
+      /* ignore */
+    }
+    return PRESETS[0][1]
+  })
+
+  const [ownPeriod, setOwnPeriod] = useState(() => Number(storeLocal(`${storageKey}-j`)) || 42)
+  const nDays = period ?? ownPeriod
+
+  useEffect(() => {
+    storeLocal(storageKey, JSON.stringify(on))
+  }, [storageKey, on])
+
+  const toggle = (k: SeriesKey) => {
+    setOn(list =>
+      list.includes(k)
+        ? list.filter(x => x !== k)
+        : LOAD_SERIES.filter(s => s.k === k || list.includes(s.k)).map(s => s.k)
+    )
+  }
+
+  const days = useMemo(
+    () => Array.from({ length: nDays }, (_, k) => addDays(refDate, k - nDays + 1)),
+    [refDate, nDays]
+  )
+
+  const pts = useMemo(
+    () => computePoints(entries, wellness, players, days, zero),
+    [entries, wellness, players, days, zero]
+  )
+
+  const hasData = pts.some(x => x.n > 0)
+
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const [W, setW] = useState(560)
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return
+    const update = () => setW(Math.max(280, Math.round(el.clientWidth)))
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [hasData])
+
+  const H = W >= 640 ? 290 : 235
+  const [hi, setHi] = useState<number | null>(null)
+
+  const activeSeries = LOAD_SERIES.filter(s => on.includes(s.k))
+  const axes = AX_ORDER.filter(a => activeSeries.some(s => s.ax === a))
+  const leftAxis = axes[0]
+  const rightAxis = axes[1]
+
+  const scales = new Map<AxisKind, { min: number; max: number }>()
+  for (const a of axes) {
+    const vals = pts.flatMap(x =>
+      activeSeries
+        .filter(s => s.ax === a)
+        .map(s => x.v[s.k])
+        .filter((y): y is number => y !== undefined)
+    )
+    const maxVal = vals.length ? Math.max(...vals) : 1
+    scales.set(
+      a,
+      a === 'rpe'
+        ? { min: 0, max: 10 }
+        : a === 'well'
+        ? { min: 1, max: 7 }
+        : a === 'ratio'
+        ? { min: 0, max: Math.max(2, Math.ceil(maxVal * 2) / 2) }
+        : { min: 0, max: niceMax(maxVal * 1.1) }
+    )
+  }
+
+  const L = leftAxis ? 42 : 12
+  const R = rightAxis ? 40 : 12
+  const T = 16
+  const B = 26
+  const bw = (W - L - R) / Math.max(1, days.length)
+  const X = (i: number) => L + (i + 0.5) * bw
+  const Y = (a: AxisKind, v: number) => {
+    const sc = scales.get(a)!
+    return T + (1 - (v - sc.min) / (sc.max - sc.min || 1)) * (H - T - B)
+  }
+
+  const tickFmt = (a: AxisKind, v: number) => {
+    if (a === 'ratio') return fmtDec(v, 1)
+    if (a === 'strain' || a === 'ua') {
+      return v >= 1000 ? `${fmtDec(v / 1000, v % 1000 ? 1 : 0)}k` : String(Math.round(v))
+    }
+    return String(Math.round(v * 10) / 10).replace('.', ',')
+  }
+
+  const labelStep = Math.max(1, Math.ceil(days.length / (W < 480 ? 5 : 8)))
+
+  // Bandes de blessure si un joueur seul est affiché
+  const injuryBands = injuries.flatMap(inj => {
+    const end = inj.closed ? inj.dateRetourEstimee || inj.dateDebut : refDate
+    if (end < days[0] || inj.dateDebut > refDate) return []
+    const a = Math.max(0, days.indexOf(inj.dateDebut < days[0] ? days[0] : inj.dateDebut))
+    const b = Math.max(a, days.indexOf(end > refDate ? refDate : end))
+    return [{ x: L + a * bw, w: (b - a + 1) * bw, title: `${inj.zoneAnatomique} · ${inj.type}` }]
+  })
+
+  const pickPoint = (clientX: number, el: SVGSVGElement) => {
+    const rect = el.getBoundingClientRect()
+    const x = (clientX - rect.left) * (W / rect.width)
+    let i = Math.max(0, Math.min(days.length - 1, Math.floor((x - L) / bw)))
+    if (!pts[i]?.n) {
+      for (let d = 1; d < days.length; d++) {
+        if (pts[i - d]?.n) {
+          i -= d
+          break
+        }
+        if (pts[i + d]?.n) {
+          i += d
+          break
+        }
+      }
+    }
+    setHi(pts[i]?.n ? i : null)
+  }
+
+  const cur = hi !== null ? pts[hi] : null
+
+  return (
+    <div className="lc">
+      {/* Presets rapides */}
+      <div className="row-between" style={{ gap: 10 }}>
+        <div className="chip-group" role="group" aria-label="Graphiques prêts à l’emploi">
+          {PRESETS.map(([lbl, ks]) => {
+            const active = ks.length === on.length && ks.every(k => on.includes(k))
+            return (
+              <button
+                key={lbl}
+                type="button"
+                className="chip"
+                aria-pressed={active}
+                onClick={() => setOn(LOAD_SERIES.filter(s => ks.includes(s.k)).map(s => s.k))}
+              >
+                {lbl}
+              </button>
+            )
+          })}
+        </div>
+
+        {period === undefined && (
+          <Seg
+            ariaLabel="Période du graphique"
+            value={String(ownPeriod)}
+            onChange={v => {
+              setOwnPeriod(Number(v))
+              storeLocal(`${storageKey}-j`, v)
+            }}
+            options={PERIODS.map(n => ({ value: String(n), label: `${n} j` }))}
+          />
+        )}
+      </div>
+
+      {/* Sélecteur composable des courbes */}
+      <details className="lc-pick" open>
+        <summary>
+          <span>Compose ton graphique</span>
+          <small className="num">
+            {activeSeries.length} courbe{activeSeries.length > 1 ? 's' : ''}
+          </small>
+        </summary>
+        <div className="lc-series" role="group" aria-label="Courbes affichées">
+          {LOAD_SERIES.map(s => (
+            <button
+              key={s.k}
+              type="button"
+              className="lc-chip"
+              aria-pressed={on.includes(s.k)}
+              title={s.desc}
+              onClick={() => toggle(s.k)}
+            >
+              <i
+                style={{
+                  background: s.color,
+                  borderRadius: s.bar ? 2 : 3,
+                  height: s.bar ? 10 : 3
+                }}
+              />
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </details>
+
+      {/* Zone graphique SVG */}
+      {!hasData ? (
+        <div className="empty-state">
+          Aucune donnée RPE ou Hooper sur les {nDays} derniers jours
+          {scopeLabel ? ` (${scopeLabel})` : ''}.
+        </div>
+      ) : activeSeries.length === 0 ? (
+        <div className="empty-state">Sélectionnez au moins une courbe ci-dessus.</div>
+      ) : (
+        <div className="lc-box" ref={wrapRef}>
+          <svg
+            className="lc-svg"
+            width="100%"
+            viewBox={`0 0 ${W} ${H}`}
+            role="img"
+            aria-label={`Graphique ${activeSeries.map(s => s.label).join(', ')} sur ${nDays} jours${
+              scopeLabel ? `, ${scopeLabel}` : ''
+            }`}
+            onPointerDown={e => pickPoint(e.clientX, e.currentTarget)}
+            onPointerMove={e =>
+              e.pointerType !== 'mouse' && e.buttons === 0
+                ? undefined
+                : pickPoint(e.clientX, e.currentTarget)
+            }
+            onPointerLeave={e => {
+              if (e.pointerType === 'mouse') setHi(null)
+            }}
+          >
+            {/* Bandes blessures */}
+            {injuryBands.map((b, k) => (
+              <g key={k}>
+                <rect x={b.x} y={T} width={b.w} height={H - T - B} className="lc-band" />
+                <text x={b.x + 4} y={T + 11} className="lc-bt">
+                  {b.title}
+                </text>
+              </g>
+            ))}
+
+            {/* Zone optimale ACWR (0,80–1,30) */}
+            {on.includes('acwr') && scales.has('ratio') && (
+              <rect
+                x={L}
+                width={W - L - R}
+                y={Y('ratio', 1.3)}
+                height={Math.max(0, Y('ratio', 0.8) - Y('ratio', 1.3))}
+                className="lc-opt"
+              />
+            )}
+
+            {/* Grille horizontale + graduations */}
+            {[0, 0.25, 0.5, 0.75, 1].map(f => {
+              const y = T + (1 - f) * (H - T - B)
+              return (
+                <g key={f}>
+                  <line x1={L} x2={W - R} y1={y} y2={y} className="lc-gl" />
+                  {leftAxis && (
+                    <text x={L - 6} y={y + 3} textAnchor="end" className="lc-t">
+                      {tickFmt(
+                        leftAxis,
+                        scales.get(leftAxis)!.min +
+                          f * (scales.get(leftAxis)!.max - scales.get(leftAxis)!.min)
+                      )}
+                    </text>
+                  )}
+                  {rightAxis && (
+                    <text x={W - R + 6} y={y + 3} className="lc-t">
+                      {tickFmt(
+                        rightAxis,
+                        scales.get(rightAxis)!.min +
+                          f * (scales.get(rightAxis)!.max - scales.get(rightAxis)!.min)
+                      )}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+
+            {/* Dates axe X */}
+            {days.map(
+              (d, i) =>
+                (days.length - 1 - i) % labelStep === 0 && (
+                  <text key={d} x={X(i)} y={H - 7} textAnchor="middle" className="lc-t">
+                    {fmtDateShort(d).replace('.', '')}
+                  </text>
+                )
+            )}
+
+            {/* Barres (Charge du jour) */}
+            {activeSeries
+              .filter(s => s.bar)
+              .map(s =>
+                pts.map((x, i) =>
+                  x.v[s.k] === undefined ? null : (
+                    <rect
+                      key={`${s.k}-${i}`}
+                      x={X(i) - Math.max(1.5, bw * 0.32)}
+                      width={Math.max(3, bw * 0.64)}
+                      y={Y(s.ax, x.v[s.k]!)}
+                      height={Math.max(0, H - B - Y(s.ax, x.v[s.k]!))}
+                      rx={Math.min(3, bw * 0.2)}
+                      className={`lc-bar${hi === i ? ' on' : ''}`}
+                    />
+                  )
+                )
+              )}
+
+            {/* Courbes */}
+            {activeSeries
+              .filter(s => !s.bar)
+              .map(s => {
+                const coords = pts
+                  .map((x, i) =>
+                    x.v[s.k] === undefined
+                      ? null
+                      : `${X(i).toFixed(1)},${Y(s.ax, x.v[s.k]!).toFixed(1)}`
+                  )
+                  .filter(Boolean)
+                return (
+                  <g key={s.k}>
+                    <polyline
+                      points={coords.join(' ')}
+                      fill="none"
+                      stroke={s.color}
+                      strokeWidth={2.2}
+                      strokeDasharray={s.dash}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                    {bw >= 7 &&
+                      pts.map((x, i) =>
+                        x.v[s.k] === undefined ? null : (
+                          <circle
+                            key={i}
+                            cx={X(i)}
+                            cy={Y(s.ax, x.v[s.k]!)}
+                            r={hi === i ? 4 : 2.1}
+                            fill={s.color}
+                          />
+                        )
+                      )}
+                  </g>
+                )
+              })}
+
+            {/* Repère vertical de survol */}
+            {cur && hi !== null && <line x1={X(hi)} x2={X(hi)} y1={T} y2={H - B} className="lc-x" />}
+          </svg>
+
+          {/* Infobulle au survol / toucher */}
+          {cur && hi !== null && (
+            <div
+              className="lc-tip"
+              style={
+                X(hi) > W / 2
+                  ? { right: `${((W - X(hi) + 10) / W) * 100}%` }
+                  : { left: `${((X(hi) + 10) / W) * 100}%` }
+              }
+            >
+              <b>
+                {(s => s.charAt(0).toUpperCase() + s.slice(1))(
+                  new Date(`${cur.day}T12:00:00`).toLocaleDateString('fr-FR', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'short'
+                  })
+                )}
+              </b>
+              {players.length > 1 && (
+                <small className="num">
+                  {cur.n} joueur{cur.n > 1 ? 's' : ''} · moyenne
+                </small>
+              )}
+              {activeSeries.map(s =>
+                cur.v[s.k] === undefined ? null : (
+                  <span key={s.k}>
+                    <i style={{ background: s.color }} />
+                    {s.label}
+                    <b className="num">
+                      {fmtVal(cur.v[s.k]!, s.nd)}
+                      {s.unit ? ` ${s.unit}` : ''}
+                    </b>
+                  </span>
+                )
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Légende transparente */}
+      {hasData && activeSeries.length > 0 && (
+        <p className="small muted" style={{ margin: 0 }}>
+          {leftAxis && (
+            <>
+              À gauche :{' '}
+              {activeSeries
+                .filter(s => s.ax === leftAxis)
+                .map(s => s.label.toLowerCase())
+                .join(', ')}
+              {leftAxis === 'ua' || leftAxis === 'strain' ? ' (UA)' : ''}.{' '}
+            </>
+          )}
+          {rightAxis && (
+            <>
+              À droite :{' '}
+              {activeSeries
+                .filter(s => s.ax === rightAxis)
+                .map(s => s.label.toLowerCase())
+                .join(', ')}
+              {rightAxis === 'ua' || rightAxis === 'strain' ? ' (UA)' : ''}.{' '}
+            </>
+          )}
+          {axes.length > 2 && (
+            <>Les autres courbes ont leur propre échelle : survolez ou touchez le graphique. </>
+          )}
+          {on.includes('acwr') && <>Bande verte : ACWR optimal (0,80–1,30). </>}
+          {injuryBands.length > 0 && <>Bande rouge : période de blessure. </>}
+          {zero && <>Jours sans saisie comptés à 0. </>}
+          {players.length > 1 && <>Moyenne des joueurs présents sur le périmètre filtré.</>}
+        </p>
+      )}
+    </div>
+  )
+}

@@ -361,7 +361,18 @@ function LineupBuilder({
   teamId: TeamId
   onChangeTeam: (t: TeamId) => void
 }) {
-  const { players, injuries, concussions, lineups } = useApp()
+  const { players, injuries, concussions, disciplineCards, lineups } = useApp()
+  const activeSanctionByPlayer = useMemo(() => {
+    const map = new Map<string, (typeof disciplineCards)[number]>()
+    for (const c of disciplineCards) {
+      if (c.statut === 'Suspendu' || c.statut === 'En commission') {
+        if (!map.has(c.joueurId) || c.statut === 'Suspendu') {
+          map.set(c.joueurId, c)
+        }
+      }
+    }
+    return map
+  }, [disciplineCards])
   const team = EQUIPES_SEED.find(e => e.id === teamId) ?? EQUIPES_SEED[0]
   const teamPool = useMemo(
     () => scopedPlayers(players, teamId).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')),
@@ -478,6 +489,7 @@ function LineupBuilder({
             {slots.map(slot => {
               const p = slot.joueurId ? byId.get(slot.joueurId) : undefined
               const eff = p ? effectiveStatusOf(p, injuries, concussions) : null
+              const sanction = p ? activeSanctionByPlayer.get(p.id) : undefined
               const isBlocked = eff?.statut === 'Carton Bleu FFR' || eff?.statut === 'Indisponible'
               const isDup = !!(slot.joueurId && duplicates.includes(slot.joueurId))
               const mins = slot.joueurId ? draft.tempsDeJeu[slot.joueurId] ?? 0 : 0
@@ -508,6 +520,7 @@ function LineupBuilder({
                         <option value="">— Choisir —</option>
                         {teamPool.map(cand => {
                           const st = effectiveStatusOf(cand, injuries, concussions)
+                          const candSanction = activeSanctionByPlayer.get(cand.id)
                           const candBlocked =
                             st.statut === 'Indisponible' || st.statut === 'Carton Bleu FFR'
                           return (
@@ -522,6 +535,7 @@ function LineupBuilder({
                                 : st.statut !== 'Apte'
                                 ? ` [${st.statut}]`
                                 : ''}
+                              {candSanction ? ` [${candSanction.statut}]` : ''}
                             </option>
                           )
                         })}
@@ -553,6 +567,11 @@ function LineupBuilder({
                           </span>
                         )}
                         <StatusPill statut={eff.statut} isDemo={eff.isDemoStatus} badge={eff.badge} />
+                        {sanction && (
+                          <span className={`pill ${sanction.statut === 'Suspendu' ? 'bad' : 'warn'}`}>
+                            {sanction.statut}
+                          </span>
+                        )}
                       </div>
                     ) : (
                       <span className="small muted">—</span>
