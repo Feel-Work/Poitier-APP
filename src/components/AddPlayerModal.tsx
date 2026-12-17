@@ -54,12 +54,12 @@ export default function AddPlayerModal({
       poste,
       ligne,
       dateNaissance: dateNaissance || null,
-      numeroLicence: numeroLicence || null,
+      numeroLicence: numeroLicence.trim() || null,
       nationaliteCode: nationaliteCode.toUpperCase().slice(0, 2) || 'FR',
-      nationaliteLibelle: nationaliteLibelle || 'France',
+      nationaliteLibelle: nationaliteLibelle.trim() || 'France',
       tailleCm: tailleCm ? Number(tailleCm) : null,
       poidsKg: poidsKg ? Number(poidsKg) : null,
-      provenance: provenance || null,
+      provenance: provenance.trim() || null,
       recrue2026: false
     })
     onClose()
@@ -184,8 +184,8 @@ export default function AddPlayerModal({
               <input id="ap-dob" type="date" className="input" value={dateNaissance} onChange={e => setDateNaissance(e.target.value)} />
             </div>
             <div className="field">
-              <label htmlFor="ap-lic">N° licence FFR</label>
-              <input id="ap-lic" className="input mono" value={numeroLicence} onChange={e => setNumeroLicence(e.target.value)} placeholder="Oval-e" />
+              <label htmlFor="ap-lic">N° licence FFR (optionnel)</label>
+              <input id="ap-lic" className="input mono" value={numeroLicence} onChange={e => setNumeroLicence(e.target.value)} placeholder="Oval-e (optionnel)" />
             </div>
             <div className="field">
               <label htmlFor="ap-nat">Nationalité</label>
@@ -218,24 +218,27 @@ export default function AddPlayerModal({
               <input id="ap-poids" type="number" className="input mono" value={poidsKg} onChange={e => setPoidsKg(e.target.value)} placeholder="96" />
             </div>
             <div className="field">
-              <label htmlFor="ap-prov">Provenance</label>
-              <input id="ap-prov" className="input" value={provenance} onChange={e => setProvenance(e.target.value)} placeholder="Club / formation" />
+              <label htmlFor="ap-prov">Provenance (optionnel)</label>
+              <input id="ap-prov" className="input" value={provenance} onChange={e => setProvenance(e.target.value)} placeholder="Club / formation (optionnel)" />
             </div>
           </div>
 
-          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 6 }}>
-            <button type="button" className="btn ghost" onClick={onClose}>
-              Annuler
-            </button>
-            <button
-              type="button"
-              className="btn accent"
-              disabled={!prenom.trim() || !nom.trim()}
-              onClick={handleManualSubmit}
-            >
-              <Icon name="check" size={16} />
-              Ajouter à l’effectif
-            </button>
+          <div className="row-between" style={{ marginTop: 6 }}>
+            <span className="small muted">* Seuls le prénom et le nom sont obligatoires.</span>
+            <div className="row">
+              <button type="button" className="btn ghost" onClick={onClose}>
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="btn accent"
+                disabled={!prenom.trim() || !nom.trim()}
+                onClick={handleManualSubmit}
+              >
+                <Icon name="check" size={16} />
+                Ajouter à l’effectif
+              </button>
+            </div>
           </div>
         </div>
       ) : (
