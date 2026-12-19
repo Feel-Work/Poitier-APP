@@ -6,6 +6,7 @@ import { useRef } from 'react'
 import { WeatherGlyph } from '../components/MeteoCard'
 import { Avatar, DemoBadge, DemoWarningBanner, Fold, Icon, Ring, StatusPill } from '../components/ui'
 import { fmtDateShort, nf, PHASES_BLESSURE } from '../constants'
+import { emitTourAction } from '../demo/tourEvents'
 import { computePlayerLoad, effectiveStatusOf } from '../lib/calc'
 import { fmtNull, fmtRang } from '../lib/format'
 import {
@@ -382,8 +383,12 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                     key={d.key}
                     type="button"
                     className="dispo-tile"
+                    data-tour="dispo-counter"
                     style={{ ['--c' as string]: d.color }}
-                    onClick={() => goToSquadWithStatus(d.key)}
+                    onClick={() => {
+                      emitTourAction('dispo_filter_clicked')
+                      goToSquadWithStatus(d.key)
+                    }}
                     title={`Voir les joueurs « ${d.label} » dans l'Effectif`}
                   >
                     <b className="num" style={{ color: n > 0 ? d.color : 'var(--text-muted)' }}>

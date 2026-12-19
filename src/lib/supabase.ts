@@ -3,6 +3,7 @@
 // l'application fonctionne 100 % en mémoire sans rien persister de sensible en localStorage.
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { isDemoMode } from '../demo/demoConfig'
 import type {
   ChatChannel,
   ChatMessage,
@@ -30,7 +31,7 @@ export const IS_QUERY_DEMO =
   typeof location !== 'undefined' && new URLSearchParams(location.search).has('demo')
 
 export const SUPABASE_ENABLED =
-  !!(SUPABASE_URL && SUPABASE_KEY) && !IS_QUERY_DEMO && import.meta.env.MODE !== 'demo'
+  !!(SUPABASE_URL && SUPABASE_KEY) && !IS_QUERY_DEMO && !isDemoMode && import.meta.env.MODE !== 'demo'
 
 export const supabase: SupabaseClient | null = SUPABASE_ENABLED
   ? createClient(SUPABASE_URL!, SUPABASE_KEY!, {
@@ -82,7 +83,7 @@ export function enqueueSupabase(mutation: QueuedMutation, onError?: (msg: string
 }
 
 export async function flushSupabaseQueue(onError?: (msg: string) => void): Promise<void> {
-  if (!supabase || flushing || !queue.length) return
+  if (!SUPABASE_ENABLED || !supabase || flushing || !queue.length) return
   if (typeof navigator !== 'undefined' && !navigator.onLine) return
   flushing = true
   try {
@@ -602,7 +603,7 @@ export interface RemoteSnapshot {
 }
 
 export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
-  if (!supabase) return null
+  if (!SUPABASE_ENABLED || !supabase) return null
   const [p, inj, cb, dc, ts, ch, cm, cp, camp, res, lin, well, srpe] = await Promise.all([
     supabase.from('spr_players').select('*'),
     supabase.from('spr_injuries').select('*'),

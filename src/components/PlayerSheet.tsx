@@ -3,6 +3,7 @@
 
 import { useState } from 'react'
 import { calcAge, fmtDateLong, fmtDateShort, nf, REATHLE_CRITERES, TEAM_SHORT } from '../constants'
+import { emitTourAction } from '../demo/tourEvents'
 import {
   activeConcussionOf,
   activeInjuryOf,
@@ -93,11 +94,16 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
       <Seg
         ariaLabel="Onglets fiche joueur"
         value={tab}
-        onChange={setTab}
+        onChange={next => {
+          setTab(next)
+          if (next === 'blessures' || next === 'cartons') {
+            emitTourAction('player_tab_switched')
+          }
+        }}
         options={[
           { value: 'profil', label: 'Profil' },
           { value: 'tests', label: 'Tests terrain', count: pTests.length },
-          { value: 'blessures', label: 'Blessures', count: allInj.length },
+          { value: 'blessures', label: 'Blessures', count: allInj.length, dataTour: 'player-sheet-medical-tab' },
           { value: 'cartons', label: 'Cartons', count: allCb.length + allCards.length },
           { value: 'charge', label: 'Charge' }
         ]}

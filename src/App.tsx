@@ -2,7 +2,7 @@
 // Navigation plate 6 onglets, zéro sous-menu caché, blason inversé blanc sur fond sombre,
 // météo coulissante optionnelle à gauche et modale « Infos club & staff ».
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import logoCrest from './assets/logo-spr-2021.webp'
 import ClubInfoModal from './components/ClubInfoModal'
 import { SidebarMeteoPanel, usePoitiersMeteo, WeatherTrigger } from './components/MeteoCard'
@@ -12,9 +12,16 @@ import QuickCreateModal, { CREATE_MENU_OPTIONS } from './components/QuickCreateM
 import ScopeBar from './components/ScopeBar'
 import { Icon, Toasts } from './components/ui'
 import { NAV_TABS } from './constants'
+import { isDemoMode } from './demo/demoConfig'
+import { DemoExpiredModal } from './demo/DemoExpiredModal'
+import { DemoGate } from './demo/DemoGate'
+import { useDemoSession } from './demo/demoSession'
+import { DemoTimerBar } from './demo/DemoTimerBar'
+import { DemoTour } from './demo/DemoTour'
 import { CLUB_INFO, META_INFO } from './lib/seed'
 import {
   initSupabaseSync,
+  openPlayerSheet,
   openQuickCreate,
   setClubInfoOpen,
   setMeteoOpen,
@@ -33,9 +40,20 @@ import Squad from './views/Squad'
 
 export default function App() {
   const s = useApp()
+  const demoSession = useDemoSession()
   const [mini, setMini] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const { meteo, loading: meteoLoading, refresh: refreshMeteo } = usePoitiersMeteo()
+
+  const handleTourStepEnter = useCallback((stepIndex: number) => {
+    if (stepIndex === 0) {
+      openPlayerSheet(null)
+      setTab('dashboard')
+    } else if (stepIndex === 3) {
+      openPlayerSheet(null)
+      setTab('tests')
+    }
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = s.theme
@@ -67,8 +85,19 @@ export default function App() {
   const inCreateView =
     s.tab === 'rpe' || s.tab === 'seances' || s.tab === 'tests' || s.tab === 'medical'
 
+  if (isDemoMode && demoSession.active && demoSession.status === 'locked') {
+    return <DemoGate />
+  }
+
+  const demoExpired = isDemoMode && demoSession.active && demoSession.status === 'expired'
+
   return (
-    <div className={`app-shell${mini ? ' mini' : ''}`}>
+    <>
+    <div
+      className={`app-shell${mini ? ' mini' : ''}`}
+      aria-hidden={demoExpired || undefined}
+      style={demoExpired ? { filter: 'blur(6px)', pointerEvents: 'none', userSelect: 'none' } : undefined}
+    >
       {/* Barre latérale Desktop (>= 960 px) : blason cliquable (replier/déplier) + STADE POITEVIN + météo + navigation */}
       <aside className="sidebar" aria-label="Navigation principale">
         <div className="sidebar-brand">
@@ -342,5 +371,11 @@ export default function App() {
       {s.quickCreateMode && <QuickCreateModal />}
       <Toasts />
     </div>
+    {isDemoMode && demoSession.active && demoSession.status === 'tutorial' && (
+      <DemoTour onStepEnter={handleTourStepEnter} />
+    )}
+    {isDemoMode && demoSession.active && demoSession.status === 'demo_active' && <DemoTimerBar />}
+    {demoExpired && <DemoExpiredModal />}
+    </>
   )
 }

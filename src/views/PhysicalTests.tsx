@@ -5,6 +5,7 @@
 import { useMemo, useState } from 'react'
 import { Avatar, DemoBadge, DemoWarningBanner, Fold, Icon, Seg, Sheet } from '../components/ui'
 import { fmtDateShort, nf, TEAM_SHORT, todayIso } from '../constants'
+import { emitTourAction } from '../demo/tourEvents'
 import {
   broncoTargetFor,
   calcAsymetrie505,
@@ -122,7 +123,10 @@ export default function PhysicalTests() {
           <button
             type="button"
             className="btn sm ghost"
-            onClick={() => exportTestsCsv(campResults, players, activeCampaign?.nom ?? 'campagne')}
+            onClick={() => {
+              emitTourAction('export_triggered')
+              exportTestsCsv(campResults, players, activeCampaign?.nom ?? 'campagne')
+            }}
             disabled={!campResults.length}
           >
             <Icon name="download" size={14} />
@@ -131,7 +135,11 @@ export default function PhysicalTests() {
           <button
             type="button"
             className="btn sm ghost"
-            onClick={() => exportTestsPdf(campResults, players, activeCampaign?.nom ?? 'Campagne')}
+            data-tour="export-action"
+            onClick={() => {
+              emitTourAction('export_triggered')
+              exportTestsPdf(campResults, players, activeCampaign?.nom ?? 'Campagne')
+            }}
             disabled={!campResults.length}
           >
             <Icon name="file" size={14} />
@@ -148,10 +156,15 @@ export default function PhysicalTests() {
         <Seg
           ariaLabel="Vues tests physiques"
           value={subTab}
-          onChange={setSubTab}
+          onChange={next => {
+            setSubTab(next)
+            if (next === 'compare') {
+              emitTourAction('tests_compare_opened')
+            }
+          }}
           options={[
             { value: 'board', label: 'Tableau', count: campResults.length },
-            { value: 'compare', label: 'Comparaison' },
+            { value: 'compare', label: 'Comparaison', dataTour: 'tests-compare-seg' },
             { value: 'entry', label: 'Saisir' },
             { value: 'player', label: 'Par joueur' }
           ]}

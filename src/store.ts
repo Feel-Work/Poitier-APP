@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from 'react'
 import { todayIso } from './constants'
+import { isDemoMode } from './demo/demoConfig'
 import {
   calcAsymetrie505,
   calcBroncoMas,
@@ -308,7 +309,7 @@ export function scopedPlayers(players: Player[], scope: TeamScope): Player[] {
 // ---------- Synchronisation directe Supabase ----------
 
 export async function initSupabaseSync() {
-  if (!SUPABASE_ENABLED || !supabase) return
+  if (isDemoMode || !SUPABASE_ENABLED || !supabase) return
   try {
     setState({ syncStatus: 'syncing' })
     const { data: userData } = await supabase.auth.getUser()
@@ -345,8 +346,13 @@ export async function initSupabaseSync() {
 }
 
 export async function syncSeedToSupabase() {
-  if (!SUPABASE_ENABLED || !supabase) {
-    toast('Configure VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY (.env) pour synchroniser Supabase.', 'info')
+  if (isDemoMode || !SUPABASE_ENABLED || !supabase) {
+    toast(
+      isDemoMode
+        ? 'Mode Démo actif : données conservées uniquement en mémoire.'
+        : 'Configure VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY (.env) pour synchroniser Supabase.',
+      'info'
+    )
     return
   }
   setState({ syncStatus: 'syncing' })

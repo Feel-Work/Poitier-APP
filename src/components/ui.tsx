@@ -224,7 +224,7 @@ export function Seg<T extends string>({
 }: {
   value: T
   onChange: (next: T) => void
-  options: { value: T; label: string; count?: number }[]
+  options: { value: T; label: string; count?: number; dataTour?: string }[]
   ariaLabel: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -250,6 +250,7 @@ export function Seg<T extends string>({
           type="button"
           role="tab"
           className="seg-btn"
+          data-tour={opt.dataTour}
           aria-selected={value === opt.value}
           onClick={() => onChange(opt.value)}
         >

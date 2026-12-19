@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react'
 import AddPlayerModal from '../components/AddPlayerModal'
 import { Avatar, FlagIcon, Icon, Seg, StatusPill } from '../components/ui'
 import { calcAge, nf, TEAM_SHORT } from '../constants'
+import { emitTourAction } from '../demo/tourEvents'
 import { computePlayerLoad, effectiveStatusOf } from '../lib/calc'
 import { exportSquadCsv } from '../lib/csvOvale'
 import { isCaptainRole, passerelleOtherTeamsLabel } from '../lib/format'
@@ -165,7 +166,11 @@ export default function Squad() {
                 key={player.id}
                 type="button"
                 className="li"
-                onClick={() => openPlayerSheet(player.id)}
+                data-tour="squad-player-row"
+                onClick={() => {
+                  emitTourAction('player_sheet_opened')
+                  openPlayerSheet(player.id)
+                }}
               >
                 <Avatar player={player} statut={eff.statut} />
                 <span className="li-main">
