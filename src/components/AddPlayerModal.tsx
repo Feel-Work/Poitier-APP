@@ -1,37 +1,69 @@
 // Modale Ajout manuel joueur + Import CSV Oval-e (prévisualisation + détection doublons)
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { POSTES_RUGBY, TEAM_SHORT } from '../constants'
+import { isDemoMode } from '../demo/demoConfig'
+import { emitTourAction } from '../demo/tourEvents'
 import { downloadCsv, parseOvaleCsv, type OvalePreviewRow } from '../lib/csvOvale'
 import { EQUIPES_SEED } from '../lib/seed'
-import { addPlayerManual, importOvaleRows, useApp } from '../store'
-import type { Genre, LigneRugby, TeamId } from '../types'
+import {
+  addPlayerManual,
+  importOvaleRows,
+  setDemoCreatedPlayer,
+  useApp,
+  type DemoPlayerPrefill
+} from '../store'
+import type { Genre, LigneRugby, StatutMedicalBase, TeamId } from '../types'
 import { Icon, Seg, Sheet } from './ui'
 
 export default function AddPlayerModal({
   initialMode = 'manual',
+  prefill = null,
+  isTourActive = false,
   onClose
 }: {
   initialMode?: 'manual' | 'csv'
+  prefill?: DemoPlayerPrefill | null
+  isTourActive?: boolean
   onClose: () => void
 }) {
   const { players } = useApp()
   const [mode, setMode] = useState<'manual' | 'csv'>(initialMode)
 
   // Ajout manuel
-  const [prenom, setPrenom] = useState('')
-  const [nom, setNom] = useState('')
-  const [genre, setGenre] = useState<Genre>('M')
-  const [equipeIds, setEquipeIds] = useState<TeamId[]>(['team-f3'])
-  const [poste, setPoste] = useState(POSTES_RUGBY[0].poste)
-  const [ligne, setLigne] = useState<LigneRugby>('Avant')
+  const [prenom, setPrenom] = useState(prefill?.prenom ?? '')
+  const [nom, setNom] = useState(prefill?.nom ?? '')
+  const [genre, setGenre] = useState<Genre>(prefill?.genre ?? 'M')
+  const [equipeIds, setEquipeIds] = useState<TeamId[]>(prefill?.equipeIds ?? ['team-f3'])
+  const [poste, setPoste] = useState(prefill?.poste ?? POSTES_RUGBY[0].poste)
+  const [ligne, setLigne] = useState<LigneRugby>(prefill?.ligne ?? 'Avant')
+  const [statutMedicalBase, setStatutMedicalBase] = useState<StatutMedicalBase>(
+    prefill?.statutMedicalBase ?? 'Apte'
+  )
   const [dateNaissance, setDateNaissance] = useState('')
   const [numeroLicence, setNumeroLicence] = useState('')
   const [nationaliteLibelle, setNationaliteLibelle] = useState('France')
   const [nationaliteCode, setNationaliteCode] = useState('FR')
-  const [tailleCm, setTailleCm] = useState('')
-  const [poidsKg, setPoidsKg] = useState('')
-  const [provenance, setProvenance] = useState('')
+  const [tailleCm, setTailleCm] = useState(prefill?.tailleCm ?? '')
+  const [poidsKg, setPoidsKg] = useState(prefill?.poidsKg ?? '')
+  const [provenance, setProvenance] = useState(prefill?.provenance ?? '')
+  const [recrue2026, setRecrue2026] = useState(prefill?.recrue2026 ?? false)
+
+  useEffect(() => {
+    if (!prefill) return
+    setMode('manual')
+    setPrenom(prefill.prenom)
+    setNom(prefill.nom)
+    setGenre(prefill.genre)
+    setEquipeIds(prefill.equipeIds)
+    setPoste(prefill.poste)
+    setLigne(prefill.ligne)
+    setStatutMedicalBase(prefill.statutMedicalBase)
+    setTailleCm(prefill.tailleCm)
+    setPoidsKg(prefill.poidsKg)
+    setProvenance(prefill.provenance)
+    setRecrue2026(prefill.recrue2026)
+  }, [prefill])
 
   // Import CSV Oval-e
   const [csvText, setCsvText] = useState('')
@@ -46,13 +78,14 @@ export default function AddPlayerModal({
 
   const handleManualSubmit = () => {
     if (!prenom.trim() || !nom.trim()) return
-    addPlayerManual({
+    const created = addPlayerManual({
       prenom,
       nom,
       genre,
       equipeIds,
       poste,
       ligne,
+      statutMedicalBase,
       dateNaissance: dateNaissance || null,
       numeroLicence: numeroLicence.trim() || null,
       nationaliteCode: nationaliteCode.toUpperCase().slice(0, 2) || 'FR',
@@ -60,8 +93,12 @@ export default function AddPlayerModal({
       tailleCm: tailleCm ? Number(tailleCm) : null,
       poidsKg: poidsKg ? Number(poidsKg) : null,
       provenance: provenance.trim() || null,
-      recrue2026: false
+      recrue2026
     })
+    if (isDemoMode && isTourActive) {
+      setDemoCreatedPlayer(created)
+      emitTourAction('player_created')
+    }
     onClose()
   }
 
@@ -88,11 +125,14 @@ export default function AddPlayerModal({
   }
 
   const selectedCount = preview.filter(r => r.selected).length
+  const customPosteOption =
+    poste && !POSTES_RUGBY.some(x => x.poste === poste) ? poste : null
 
   return (
     <Sheet
       title="Effectif · Ajout joueur & Import CSV Oval-e"
-      subtitle="Stockage direct dans Supabase"
+      subtitle={isDemoMode ? 'Mode Démo · en mémoire uniquement' : 'Stockage direct dans Supabase'}
+      panelDataTour={mode === 'manual' ? 'squad-create-player' : undefined}
       onClose={onClose}
     >
       <Seg
@@ -140,7 +180,7 @@ export default function AddPlayerModal({
             </div>
 
             <div className="field">
-              <label htmlFor="ap-poste">Poste rugby</label>
+              <label htmlFor="ap-poste">Poste</label>
               <select
                 id="ap-poste"
                 className="select"
@@ -152,6 +192,11 @@ export default function AddPlayerModal({
                   if (found) setLigne(found.ligne)
                 }}
               >
+                {customPosteOption && (
+                  <option value={customPosteOption}>
+                    {customPosteOption} ({ligne})
+                  </option>
+                )}
                 {POSTES_RUGBY.map(x => (
                   <option key={x.poste} value={x.poste}>
                     {x.poste} ({x.ligne})
@@ -173,6 +218,23 @@ export default function AddPlayerModal({
                   onClick={() => toggleTeam(eq.id)}
                 >
                   {eq.nomCourt}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field">
+            <span className="field-label">Statut de disponibilité</span>
+            <div className="chip-group">
+              {(['Apte', 'Reprise aménagée', 'Indisponible'] as StatutMedicalBase[]).map(st => (
+                <button
+                  key={st}
+                  type="button"
+                  className="chip"
+                  aria-pressed={statutMedicalBase === st}
+                  onClick={() => setStatutMedicalBase(st)}
+                >
+                  {st}
                 </button>
               ))}
             </div>

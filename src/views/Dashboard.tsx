@@ -36,13 +36,28 @@ const DISPO_DEFS: { key: StatutEffectif; label: string; color: string }[] = [
 ]
 
 export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
-  const { players, injuries, concussions, testResults, srpe, wellness, teamScope, meteoOpen } = useApp()
+  const {
+    players,
+    injuries,
+    concussions,
+    testResults,
+    srpe,
+    wellness,
+    teamScope,
+    meteoOpen,
+    demoCreatedPlayerId
+  } = useApp()
   const carRef = useRef<HTMLDivElement>(null)
 
   const activeTeam = teamScope === 'all' ? null : EQUIPES_SEED.find(e => e.id === teamScope) ?? null
   const scoped = scopedPlayers(players, teamScope)
   const scopedIds = new Set(scoped.map(p => p.id))
   const playerById = new Map(players.map(p => [p.id, p]))
+
+  const demoCreatedPlayer = demoCreatedPlayerId ? playerById.get(demoCreatedPlayerId) ?? null : null
+  const targetDispoKey: StatutEffectif = demoCreatedPlayer
+    ? effectiveStatusOf(demoCreatedPlayer, injuries, concussions).statut
+    : 'Apte'
 
   const enriched = scoped.map(player => ({
     player,
@@ -388,7 +403,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                     key={d.key}
                     type="button"
                     className="dispo-tile"
-                    data-tour={d.key === 'Apte' ? 'dispo-counter-apte' : 'dispo-counter'}
+                    data-tour={d.key === targetDispoKey ? 'dispo-counter' : undefined}
                     style={{ ['--c' as string]: d.color }}
                     onClick={() => {
                       emitTourAction('dispo_filter_clicked')

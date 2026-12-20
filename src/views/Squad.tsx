@@ -1,10 +1,12 @@
 // Onglet 2 : Effectif & fiches joueurs — Filtre many-to-many sur equipeIds, badges Passerelle (autre équipe),
 // Recrue 2026, Capitaine (#C8A96A), drapeau null-safe et statut médical synchronisé avec le Dashboard.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import AddPlayerModal from '../components/AddPlayerModal'
 import { Avatar, FlagIcon, Icon, Seg, StatusPill } from '../components/ui'
 import { calcAge, nf, TEAM_SHORT } from '../constants'
+import { isDemoMode } from '../demo/demoConfig'
+import { useDemoSession } from '../demo/demoSession'
 import { emitTourAction } from '../demo/tourEvents'
 import { computePlayerLoad, effectiveStatusOf } from '../lib/calc'
 import { exportSquadCsv } from '../lib/csvOvale'
@@ -13,17 +15,37 @@ import { CATEGORIES_NON_CHARGEES } from '../lib/seed'
 import {
   openPlayerSheet,
   scopedPlayers,
+  setSquadAddModal,
   setSquadStatutFilter,
   useApp
 } from '../store'
 import type { LigneRugby, StatutEffectif } from '../types'
 
 export default function Squad() {
-  const { players, injuries, concussions, srpe, wellness, teamScope, squadStatutFilter } = useApp()
+  const {
+    players,
+    injuries,
+    concussions,
+    srpe,
+    wellness,
+    teamScope,
+    squadStatutFilter,
+    squadAddModal,
+    demoAddPlayerPrefill,
+    demoCreatedPlayerId
+  } = useApp()
+  const demoSession = useDemoSession()
+  const isTourActive = isDemoMode && demoSession.active && demoSession.status === 'tutorial'
   const [search, setSearch] = useState('')
   const [ligneFilter, setLigneFilter] = useState<'all' | LigneRugby>('all')
   const [onlyPasserelles, setOnlyPasserelles] = useState(false)
-  const [addModal, setAddModal] = useState<'manual' | 'csv' | null>(null)
+
+  useEffect(() => {
+    if (!isTourActive || !demoCreatedPlayerId) return
+    setSearch('')
+    setLigneFilter('all')
+    setOnlyPasserelles(false)
+  }, [isTourActive, demoCreatedPlayerId])
 
   const scoped = useMemo(() => scopedPlayers(players, teamScope), [players, teamScope])
 
@@ -47,8 +69,31 @@ export default function Squad() {
           player.nationalite.libelle.toLowerCase().includes(q)
         )
       })
-      .sort((a, b) => a.player.nom.localeCompare(b.player.nom, 'fr'))
-  }, [scoped, injuries, concussions, srpe, wellness, search, ligneFilter, squadStatutFilter, onlyPasserelles])
+      .sort((a, b) => {
+        if (isTourActive && demoCreatedPlayerId) {
+          if (a.player.id === demoCreatedPlayerId) return -1
+          if (b.player.id === demoCreatedPlayerId) return 1
+        }
+        return a.player.nom.localeCompare(b.player.nom, 'fr')
+      })
+  }, [
+    scoped,
+    injuries,
+    concussions,
+    srpe,
+    wellness,
+    search,
+    ligneFilter,
+    squadStatutFilter,
+    onlyPasserelles,
+    isTourActive,
+    demoCreatedPlayerId
+  ])
+
+  const hasCreatedInList =
+    isTourActive &&
+    demoCreatedPlayerId !== null &&
+    enriched.some(x => x.player.id === demoCreatedPlayerId)
 
   const passerellesCount = scoped.filter(p => p.equipeIds.length > 1).length
 
@@ -69,11 +114,11 @@ export default function Squad() {
             <Icon name="download" size={15} />
             Export CSV
           </button>
-          <button type="button" className="btn sm" onClick={() => setAddModal('csv')}>
+          <button type="button" className="btn sm" onClick={() => setSquadAddModal('csv')}>
             <Icon name="upload" size={15} />
             Import CSV Oval-e
           </button>
-          <button type="button" className="btn sm primary" onClick={() => setAddModal('manual')}>
+          <button type="button" className="btn sm primary" onClick={() => setSquadAddModal('manual')}>
             <Icon name="plus" size={15} />
             Ajouter un joueur
           </button>
@@ -150,7 +195,7 @@ export default function Squad() {
         <div className="empty-state">Aucun joueur ne correspond aux critères sélectionnés.</div>
       ) : (
         <div className="list-card">
-          {enriched.map(({ player, eff, load }) => {
+          {enriched.map(({ player, eff, load }, idx) => {
             const age = calcAge(player.dateNaissance)
             const otherTeams = passerelleOtherTeamsLabel(player, teamScope)
             const gabarit = [
@@ -160,13 +205,16 @@ export default function Squad() {
             ]
               .filter(Boolean)
               .join(' · ')
+            const isTourRow = hasCreatedInList
+              ? player.id === demoCreatedPlayerId
+              : idx === 0
 
             return (
               <button
                 key={player.id}
                 type="button"
                 className="li"
-                data-tour="squad-player-row"
+                data-tour={isTourRow ? 'squad-player-row' : undefined}
                 onClick={() => {
                   emitTourAction('player_sheet_opened')
                   openPlayerSheet(player.id)
@@ -223,13 +271,20 @@ export default function Squad() {
             {CATEGORIES_NON_CHARGEES.liste.join(' · ')}
           </div>
         </div>
-        <button type="button" className="btn sm ghost" onClick={() => setAddModal('csv')}>
+        <button type="button" className="btn sm ghost" onClick={() => setSquadAddModal('csv')}>
           <Icon name="upload" size={14} />
           Importer CSV Oval-e
         </button>
       </div>
 
-      {addModal && <AddPlayerModal initialMode={addModal} onClose={() => setAddModal(null)} />}
+      {squadAddModal && (
+        <AddPlayerModal
+          initialMode={squadAddModal}
+          prefill={isTourActive ? demoAddPlayerPrefill : null}
+          isTourActive={isTourActive}
+          onClose={() => setSquadAddModal(null)}
+        />
+      )}
     </div>
   )
 }

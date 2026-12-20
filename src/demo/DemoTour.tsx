@@ -9,13 +9,21 @@ import {
   type MouseEvent,
   type ReactElement,
 } from 'react';
-import { openPlayerSheet, openQuickCreate, resetAppForTutorial, setSidebarCreateOpen } from '../store';
+import {
+  openPlayerSheet,
+  openQuickCreate,
+  resetAppForTutorial,
+  setSidebarCreateOpen,
+  setSquadAddModal,
+  useApp,
+} from '../store';
 import { DEMO_DURATION_SECONDS, isDemoMode, type ClubDemoConfig } from './demoConfig';
 import { MascotFigure } from './DemoMascot';
 import { resumeDemo, startDemoTimer, useDemoSession } from './demoSession';
-import { findRenderedElement, onTourAction, waitForElement } from './tourEvents';
+import { findRenderedElement, onTourAction, waitForElement, type TourActionName } from './tourEvents';
 import {
   getChapterMeta,
+  getConclusionCopy,
   getTutorialSteps,
   TOUR_CHAPTERS,
   type TutorialStep,
@@ -28,6 +36,11 @@ const SPOTLIGHT_PAD = 8;
 const VIEWPORT_MARGIN = 12;
 const STAGE_GAP = 16;
 const SETTLE_WINDOW_MS = 650;
+
+export interface DemoTourProps {
+  /** Hook optionnel routé par `step.requiredAction` avant l'affichage de chaque étape. */
+  onStepEnter?: ((action: TourActionName) => void | Promise<void>) | undefined;
+}
 
 interface SpotlightRect {
   left: number;
@@ -106,9 +119,8 @@ function computeStagePlacement(
   const spaceRight = vp.width - spot.right - STAGE_GAP - VIEWPORT_MARGIN;
   const spaceLeft = spot.left - STAGE_GAP - VIEWPORT_MARGIN;
 
-  const isTallSideTarget = spot.height > vp.height * 0.5 && spot.width < vp.width * 0.45;
+  const isTallSideTarget = spot.height > vp.height * 0.5 && spot.width < vp.width * 0.65;
 
-  // Choix du flanc de la mascotte : à gauche (regard naturel vers la carte) sauf si la cible est collée à gauche en mode dessus/dessous
   const pickHorizontalMascotSide = (leftPos: number): 'left' | 'right' => {
     if (vp.width < 680) return 'left';
     const roomOnRight = vp.width - (leftPos + stageW);
@@ -172,11 +184,17 @@ function computeStagePlacement(
     if (candidate) return candidate;
   }
 
-  // Fallback sûr : choisit la zone la plus grande sans jamais déborder du viewport
   const centeredLeft = clampLeft(spot.left + spot.width / 2 - stageW / 2);
   if (spaceRight >= spaceBelow && spaceRight >= spaceAbove && vp.width >= 760) {
     return {
       left: clampLeft(spot.right + STAGE_GAP),
+      top: clampTop(spot.top),
+      mascotSide: 'left',
+    };
+  }
+  if (spaceLeft >= spaceBelow && spaceLeft >= spaceAbove && vp.width >= 760) {
+    return {
+      left: clampLeft(spot.left - stageW - STAGE_GAP),
       top: clampTop(spot.top),
       mascotSide: 'left',
     };
@@ -203,10 +221,15 @@ function swallowClick(e: MouseEvent<HTMLDivElement>): void {
 interface DemoTourActiveProps {
   club: ClubDemoConfig;
   hasStartedTimer: boolean;
+  onStepEnter?: ((action: TourActionName) => void | Promise<void>) | undefined;
 }
 
-function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactElement {
-  const steps = useMemo(() => getTutorialSteps(club.slug), [club.slug]);
+function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActiveProps): ReactElement {
+  const { demoCreatedPlayerName } = useApp();
+  const steps = useMemo(
+    () => getTutorialSteps(club.slug, demoCreatedPlayerName),
+    [club.slug, demoCreatedPlayerName],
+  );
   const [stepIndex, setStepIndex] = useState<number>(0);
   const [targetEl, setTargetEl] = useState<Element | null>(null);
   const [spot, setSpot] = useState<SpotlightRect | null>(null);
@@ -221,11 +244,19 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
   const [confirmExit, setConfirmExit] = useState<boolean>(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const currentStep: TutorialStep | undefined = steps[stepIndex];
+  const onStepEnterRef = useRef(onStepEnter);
+  onStepEnterRef.current = onStepEnter;
+
+  const isConclusion = stepIndex >= steps.length;
+  const currentStep: TutorialStep | undefined = isConclusion ? undefined : steps[stepIndex];
+  const stepId = currentStep?.id ?? null;
+  const stepRequiredAction = currentStep?.requiredAction ?? null;
+  const stepSelector = currentStep?.targetSelector ?? null;
+  const stepInteractionMode = currentStep?.interactionMode ?? null;
 
   const goToStep = useCallback(
     (nextIndex: number): void => {
-      const clamped = Math.max(0, Math.min(steps.length - 1, nextIndex));
+      const clamped = Math.max(0, Math.min(steps.length, nextIndex));
       setConfirmExit(false);
       setInputCompleted(false);
       setStepIndex(clamped);
@@ -235,6 +266,7 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
 
   const handleFinishTour = useCallback(
     (returnToDashboard: boolean): void => {
+      setSquadAddModal(null);
       openPlayerSheet(null);
       openQuickCreate(null);
       setSidebarCreateOpen(false);
@@ -250,9 +282,18 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
     [hasStartedTimer],
   );
 
-  // Préparation de la vue (beforeEnter), recherche résiliente de la cible et écoute de l'action.
+  // Préparation de la vue via onStepEnter(requiredAction), recherche résiliente de la cible et écoute de l'action.
   useEffect(() => {
-    if (!currentStep) return undefined;
+    if (isConclusion) {
+      setSquadAddModal(null);
+      openPlayerSheet(null);
+      openQuickCreate(null);
+      setSidebarCreateOpen(false);
+      setTargetEl(null);
+      setSpot(null);
+      return undefined;
+    }
+    if (!stepId || !stepRequiredAction) return undefined;
 
     let cancelled = false;
     let advanced = false;
@@ -271,37 +312,34 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
     };
 
     const runStep = async (): Promise<void> => {
-      if (currentStep.beforeEnter) {
+      const hook = onStepEnterRef.current;
+      if (hook) {
         try {
-          await currentStep.beforeEnter();
+          await hook(stepRequiredAction);
         } catch {
           /* erreur ignorée pour ne jamais bloquer le tutoriel */
         }
         if (cancelled) return;
       }
 
-      if (currentStep.interactionMode === 'modal') {
+      if (stepInteractionMode === 'modal') {
         return;
       }
 
-      if (currentStep.requiredAction) {
-        const expected = currentStep.requiredAction;
-        unsubscribe = onTourAction((actionName) => {
-          if (actionName !== expected || cancelled) return;
-          if (currentStep.interactionMode === 'input') {
-            // En mode saisie, on valide visuellement sans interrompre la frappe en cours.
-            setInputCompleted(true);
-          } else {
-            handleAdvance();
-          }
-        });
-      }
+      unsubscribe = onTourAction((actionName) => {
+        if (actionName !== stepRequiredAction || cancelled) return;
+        if (stepInteractionMode === 'input') {
+          setInputCompleted(true);
+        } else {
+          handleAdvance();
+        }
+      });
 
-      if (!currentStep.targetSelector) {
+      if (!stepSelector) {
         return;
       }
 
-      const el = await waitForElement(currentStep.targetSelector, WAIT_TIMEOUT_MS);
+      const el = await waitForElement(stepSelector, WAIT_TIMEOUT_MS);
       if (cancelled || advanced) return;
 
       if (!el) {
@@ -332,13 +370,11 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
       cancelled = true;
       if (unsubscribe) unsubscribe();
     };
-  }, [stepIndex, currentStep, goToStep]);
+  }, [isConclusion, stepIndex, stepId, stepRequiredAction, stepSelector, stepInteractionMode, goToStep]);
 
   // Suivi continu du rectangle spotlight (ResizeObserver + scroll/resize + ré-acquisition si remount).
   useEffect(() => {
-    if (!currentStep || currentStep.interactionMode === 'modal') return undefined;
-    const selector = currentStep.targetSelector;
-    if (!selector) return undefined;
+    if (isConclusion || !stepSelector || stepInteractionMode === 'modal') return undefined;
 
     let rafId = 0;
     let settleRafId = 0;
@@ -347,7 +383,7 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
 
     const update = (): void => {
       if (!activeEl || !activeEl.isConnected) {
-        const refound = findRenderedElement(selector);
+        const refound = findRenderedElement(stepSelector);
         if (refound) {
           activeEl = refound;
           setTargetEl(refound);
@@ -411,11 +447,11 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
       window.removeEventListener('scroll', scheduleUpdate, { capture: true });
       window.removeEventListener('resize', handleResize);
     };
-  }, [currentStep, targetEl]);
+  }, [isConclusion, stepSelector, stepInteractionMode, targetEl]);
 
   // Repositionnement intelligent de l'ensemble (Mascotte + Carte) dans le viewport.
   useLayoutEffect(() => {
-    if (!currentStep || currentStep.interactionMode === 'modal') return undefined;
+    if (isConclusion || stepInteractionMode === 'modal') return undefined;
     const node = stageRef.current;
 
     const reposition = (): void => {
@@ -432,26 +468,22 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
     const ro = new ResizeObserver(reposition);
     ro.observe(node);
     return () => ro.disconnect();
-  }, [currentStep, spot, vp, stepIndex, targetMissing, inputCompleted, confirmExit]);
+  }, [isConclusion, stepInteractionMode, spot, vp, stepIndex, targetMissing, inputCompleted, confirmExit]);
 
   // Touche Échap pour proposer de quitter sans bloquer.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && currentStep && currentStep.interactionMode !== 'modal') {
+      if (e.key === 'Escape' && !isConclusion) {
         setConfirmExit((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentStep]);
+  }, [isConclusion]);
 
-  if (!currentStep) return <></>;
-
-  const chapterMeta = getChapterMeta(currentStep.chapter);
-
-  /* ===================== MODALE BIENVENUE & CONCLUSION ===================== */
-  if (currentStep.interactionMode === 'modal') {
-    const isWelcome = currentStep.modalKind === 'welcome';
+  /* ===================== ÉCRAN FINAL (CONCLUSION) ===================== */
+  if (isConclusion) {
+    const conclusionCopy = getConclusionCopy(club.slug, demoCreatedPlayerName);
 
     return (
       <div
@@ -471,22 +503,19 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
                 {club.clubName} · {club.mascotName}
               </span>
               <span className="num demo-tour-progress">
-                {isWelcome ? `Visite · ${steps.length} étapes` : `${steps.length} / ${steps.length}`}
+                {steps.length} / {steps.length}
               </span>
             </div>
 
             <h2 className="page-title demo-tour-modal-title" id="demo-tour-modal-title">
-              {currentStep.title}
+              {conclusionCopy.title}
             </h2>
 
-            <p className="demo-tour-modal-desc">{currentStep.description}</p>
+            <p className="demo-tour-modal-desc">{conclusionCopy.description}</p>
 
             <ul className="demo-tour-chapter-chips" aria-label="Chapitres de la visite">
               {TOUR_CHAPTERS.map((ch) => (
-                <li
-                  key={ch.id}
-                  className={`demo-tour-chapter-chip${!isWelcome ? ' done' : ''}`}
-                >
+                <li key={ch.id} className="demo-tour-chapter-chip done">
                   <span className="demo-tour-chapter-num num">{ch.order}</span>
                   <span>{ch.shortLabel}</span>
                 </li>
@@ -494,49 +523,32 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
             </ul>
 
             <div className="demo-tour-modal-actions">
-              {isWelcome ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => goToStep(1)}
-                  >
-                    Commencer la visite
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => handleFinishTour(false)}
-                  >
-                    Passer directement en démo libre
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => handleFinishTour(true)}
-                  >
-                    {hasStartedTimer
-                      ? 'Reprendre ma démo libre'
-                      : 'Lancer mes 15 minutes de démo libre'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => goToStep(stepIndex - 1)}
-                  >
-                    Revenir à l’étape précédente
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => handleFinishTour(true)}
+              >
+                {hasStartedTimer
+                  ? 'Reprendre ma démo libre'
+                  : 'Lancer mes 15 minutes de démo libre'}
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={() => goToStep(steps.length - 1)}
+              >
+                Revenir à l’étape précédente
+              </button>
             </div>
           </div>
         </div>
       </div>
     );
   }
+
+  if (!currentStep) return <></>;
+
+  const chapterMeta = getChapterMeta(currentStep.chapter);
 
   /* ===================== ÉTAPES GUIDÉES AVEC SPOTLIGHT + MASCOTTE ===================== */
   const stageStyle: CSSProperties = {
@@ -772,7 +784,7 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
   );
 }
 
-export function DemoTour(): ReactElement | null {
+export function DemoTour({ onStepEnter }: DemoTourProps): ReactElement | null {
   const session = useDemoSession();
   if (!isDemoMode || !session.active || session.status !== 'tutorial' || !session.club) {
     return null;
@@ -786,6 +798,7 @@ export function DemoTour(): ReactElement | null {
       key={`${session.club.slug}-${session.tutorialRunId}`}
       club={session.club}
       hasStartedTimer={hasStartedTimer}
+      onStepEnter={onStepEnter}
     />
   );
 }

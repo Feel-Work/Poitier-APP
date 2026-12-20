@@ -293,11 +293,13 @@ export function Sheet({
   title,
   subtitle,
   onClose,
+  panelDataTour,
   children
 }: {
   title: string
   subtitle?: string
   onClose: () => void
+  panelDataTour?: string
   children: ReactNode
 }) {
   useEffect(() => {
@@ -318,7 +320,7 @@ export function Sheet({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="sheet-panel">
+      <div className="sheet-panel" data-tour={panelDataTour}>
         <div className="sheet-grab" aria-hidden="true" />
         <div className="sheet-head">
           <div style={{ minWidth: 0 }}>

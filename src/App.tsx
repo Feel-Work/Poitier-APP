@@ -2,7 +2,7 @@
 // Navigation plate 6 onglets, zéro sous-menu caché, blason inversé blanc sur fond sombre,
 // météo coulissante optionnelle à gauche et modale « Infos club & staff ».
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import logoCrest from './assets/logo-spr-2021.webp'
 import ClubInfoModal from './components/ClubInfoModal'
 import { SidebarMeteoPanel, usePoitiersMeteo, WeatherTrigger } from './components/MeteoCard'
@@ -11,22 +11,34 @@ import PullRefresh from './components/PullRefresh'
 import QuickCreateModal, { CREATE_MENU_OPTIONS } from './components/QuickCreateModal'
 import ScopeBar from './components/ScopeBar'
 import { Icon, Toasts } from './components/ui'
-import { NAV_TABS } from './constants'
+import { NAV_TABS, todayIso } from './constants'
 import { isDemoMode } from './demo/demoConfig'
 import { DemoExpiredModal } from './demo/DemoExpiredModal'
 import { DemoGate } from './demo/DemoGate'
 import { useDemoSession } from './demo/demoSession'
 import { DemoTimerBar } from './demo/DemoTimerBar'
 import { DemoTour } from './demo/DemoTour'
-import { emitTourAction } from './demo/tourEvents'
+import { emitTourAction, type TourActionName } from './demo/tourEvents'
+import { getDemoRecruitPrefill } from './demo/tourSteps'
+import { effectiveStatusOf } from './lib/calc'
 import { CLUB_INFO, META_INFO } from './lib/seed'
 import {
+  ensureDemoPlayerOpen,
+  getAppStateSnapshot,
+  goToRpe,
   initSupabaseSync,
+  openPlayerSheet,
   openQuickCreate,
+  scopedPlayers,
   setClubInfoOpen,
   setMeteoOpen,
+  setRpeAnalysisFocus,
   setSidebarCreateOpen,
+  setSquadAddModal,
+  setSquadStatutFilter,
   setTab,
+  setTeamScope,
+  setTestsSubTab,
   setTheme,
   syncSeedToSupabase,
   useApp
@@ -39,12 +51,149 @@ import Medical from './views/Medical'
 import PhysicalTests from './views/PhysicalTests'
 import Squad from './views/Squad'
 
+function pickFallbackRpePlayerId(): string | null {
+  const snap = getAppStateSnapshot()
+  const scoped = scopedPlayers(snap.players, 'all')
+  const srpeIds = new Set(snap.srpe.map(e => e.joueurId))
+  const wellIds = new Set(snap.wellness.map(w => w.joueurId))
+  const candidate =
+    scoped.find(p => srpeIds.has(p.id) && wellIds.has(p.id)) ??
+    scoped.find(p => srpeIds.has(p.id)) ??
+    scoped[0]
+  return candidate?.id ?? null
+}
+
+function nextFrame(): Promise<void> {
+  if (typeof window === 'undefined') return Promise.resolve()
+  return new Promise(resolve => {
+    window.requestAnimationFrame(() => resolve())
+  })
+}
+
 export default function App() {
   const s = useApp()
   const demoSession = useDemoSession()
   const [mini, setMini] = useState(false)
   const { meteo, loading: meteoLoading, refresh: refreshMeteo } = usePoitiersMeteo()
   const createOpen = s.sidebarCreateOpen
+  const demoClubSlug = demoSession.club?.slug
+
+  const handleTourStepEnter = useCallback(
+    async (action: TourActionName) => {
+      if (!isDemoMode) return
+      switch (action) {
+        case 'player_created': {
+          openPlayerSheet(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          setTeamScope('all')
+          setSquadStatutFilter('all')
+          setTab('squad')
+          setSquadAddModal('manual', getDemoRecruitPrefill(demoClubSlug))
+          await nextFrame()
+          return
+        }
+        case 'dispo_filter_clicked': {
+          setSquadAddModal(null)
+          openPlayerSheet(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          setTeamScope('all')
+          setTab('dashboard')
+          await nextFrame()
+          return
+        }
+        case 'player_sheet_opened': {
+          setSquadAddModal(null)
+          openPlayerSheet(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          setTeamScope('all')
+          const snap = getAppStateSnapshot()
+          if (snap.demoCreatedPlayerId && snap.squadStatutFilter !== 'all') {
+            const created = snap.players.find(p => p.id === snap.demoCreatedPlayerId)
+            if (
+              created &&
+              effectiveStatusOf(created, snap.injuries, snap.concussions).statut !==
+                snap.squadStatutFilter
+            ) {
+              setSquadStatutFilter('all')
+            }
+          }
+          setTab('squad')
+          await nextFrame()
+          return
+        }
+        case 'player_tab_switched': {
+          setSquadAddModal(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          setTab('squad')
+          ensureDemoPlayerOpen('profil')
+          await nextFrame()
+          return
+        }
+        case 'rpe_wellness_submitted': {
+          setSquadAddModal(null)
+          openPlayerSheet(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          setTeamScope('all')
+          const snap = getAppStateSnapshot()
+          const targetId = snap.demoCreatedPlayerId ?? pickFallbackRpePlayerId()
+          setRpeAnalysisFocus(targetId, 'equipe')
+          goToRpe('saisie', {
+            joueurId: targetId ?? undefined,
+            date: todayIso(),
+            typeSeance: 'Terrain',
+            dureeMin: 75,
+            rpe: 7,
+            note: 'Simulation séance démo'
+          })
+          await nextFrame()
+          return
+        }
+        case 'rpe_wellness_analysis_viewed': {
+          setSquadAddModal(null)
+          openPlayerSheet(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          const snap = getAppStateSnapshot()
+          const focusId =
+            snap.demoCreatedPlayerId ?? snap.rpeFocusPlayerId ?? pickFallbackRpePlayerId()
+          setRpeAnalysisFocus(focusId, 'joueur')
+          goToRpe('donnees')
+          await nextFrame()
+          return
+        }
+        case 'tests_compare_opened': {
+          setSquadAddModal(null)
+          openPlayerSheet(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          setTeamScope('all')
+          setTestsSubTab('board')
+          setTab('tests')
+          await nextFrame()
+          return
+        }
+        case 'export_triggered': {
+          setSquadAddModal(null)
+          openPlayerSheet(null)
+          openQuickCreate(null)
+          setSidebarCreateOpen(false)
+          setTeamScope('all')
+          setTab('tests')
+          setTestsSubTab('compare')
+          await nextFrame()
+          return
+        }
+        default:
+          return
+      }
+    },
+    [demoClubSlug]
+  )
 
   useEffect(() => {
     if (createOpen && mini) setMini(false)
@@ -395,7 +544,7 @@ export default function App() {
       <Toasts />
     </div>
     {isDemoMode && demoSession.active && demoSession.status === 'tutorial' && (
-      <DemoTour />
+      <DemoTour onStepEnter={handleTourStepEnter} />
     )}
     {isDemoMode && demoSession.active && demoSession.status === 'demo_active' && <DemoTimerBar />}
     {demoExpired && <DemoExpiredModal />}

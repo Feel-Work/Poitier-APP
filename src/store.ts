@@ -100,6 +100,20 @@ export interface SrpePrefill {
   note: string
 }
 
+export interface DemoPlayerPrefill {
+  prenom: string
+  nom: string
+  genre: Genre
+  equipeIds: TeamId[]
+  poste: string
+  ligne: LigneRugby
+  statutMedicalBase: StatutMedicalBase
+  tailleCm: string
+  poidsKg: string
+  provenance: string
+  recrue2026: boolean
+}
+
 export interface AppState {
   theme: Theme
   tab: TabId
@@ -109,6 +123,10 @@ export interface AppState {
   rpeSubTab: RpeSubTab
   rpeChartLevel: RpeChartLevel
   rpeFocusPlayerId: string | null
+  squadAddModal: 'manual' | 'csv' | null
+  demoAddPlayerPrefill: DemoPlayerPrefill | null
+  demoCreatedPlayerId: string | null
+  demoCreatedPlayerName: string | null
   matchesSubTab: MatchesSubTab
   testsSubTab: TestsSubTab
   playerSheetTab: PlayerSheetTab
@@ -180,6 +198,10 @@ let state: AppState = {
   rpeSubTab: 'donnees',
   rpeChartLevel: 'equipe',
   rpeFocusPlayerId: null,
+  squadAddModal: null,
+  demoAddPlayerPrefill: null,
+  demoCreatedPlayerId: null,
+  demoCreatedPlayerName: null,
   matchesSubTab: 'calendar',
   testsSubTab: 'board',
   playerSheetTab: 'profil',
@@ -344,6 +366,20 @@ export function setSidebarCreateOpen(sidebarCreateOpen: boolean) {
   setState({ sidebarCreateOpen })
 }
 
+export function setSquadAddModal(
+  squadAddModal: 'manual' | 'csv' | null,
+  demoAddPlayerPrefill: DemoPlayerPrefill | null = null
+) {
+  setState({ squadAddModal, demoAddPlayerPrefill })
+}
+
+export function setDemoCreatedPlayer(player: Pick<Player, 'id' | 'nomComplet'> | null) {
+  setState({
+    demoCreatedPlayerId: player?.id ?? null,
+    demoCreatedPlayerName: player?.nomComplet ?? null
+  })
+}
+
 /** Réinitialise la navigation et ferme tous les drawers/modales pour (re)lancer le tutoriel sur le Tableau de bord. */
 export function resetAppForTutorial() {
   try {
@@ -358,6 +394,8 @@ export function resetAppForTutorial() {
     selectedPlayerId: null,
     playerSheetTab: 'profil',
     quickCreateMode: null,
+    squadAddModal: null,
+    demoAddPlayerPrefill: null,
     clubInfoOpen: false,
     meteoOpen: false,
     sidebarCreateOpen: false,
@@ -370,21 +408,26 @@ export function resetAppForTutorial() {
   })
 }
 
-/** Ouvre un joueur dans la fiche (privilégie un joueur avec blessure/commotion démo si aucun n'est ouvert). */
+/** Ouvre un joueur dans la fiche (privilégie la recrue démo créée, sinon un joueur avec dossier médical actif). */
 export function ensureDemoPlayerOpen(initialTab?: PlayerSheetTab) {
   if (state.selectedPlayerId) {
     if (initialTab) setState({ playerSheetTab: initialTab })
     return
   }
-  const injuredId =
+  const createdExists =
+    state.demoCreatedPlayerId && state.players.some(p => p.id === state.demoCreatedPlayerId && !p.archived)
+      ? state.demoCreatedPlayerId
+      : null
+  const targetId =
+    createdExists ??
     state.injuries.find(i => !i.closed && i.statut !== 'Clôturée')?.joueurId ??
     state.concussions.find(c => !c.closed)?.joueurId ??
     scopedPlayers(state.players, state.teamScope)[0]?.id ??
     state.players[0]?.id ??
     null
-  if (injuredId) {
+  if (targetId) {
     setState({
-      selectedPlayerId: injuredId,
+      selectedPlayerId: targetId,
       playerSheetTab: initialTab ?? 'profil'
     })
   }
@@ -480,27 +523,42 @@ export interface NewPlayerInput {
   poidsKg: number | null
   provenance: string | null
   recrue2026: boolean
+  statutMedicalBase?: StatutMedicalBase
 }
 
-export function addPlayerManual(input: NewPlayerInput) {
+export function addPlayerManual(input: NewPlayerInput): Player {
   const equipeIds: TeamId[] = input.equipeIds.length ? input.equipeIds : [input.genre === 'F' ? 'team-f2f' : 'team-f3']
-  const slug = `${input.prenom}-${input.nom}`
+  const cleanPrenom = input.prenom.trim()
+  const cleanNom = input.nom.trim()
+  const fullName = `${cleanPrenom} ${cleanNom}`
+  const slug = `${cleanPrenom}-${cleanNom}`
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
+
+  // En mode démo, évite les doublons bloquants si le tuto est relancé avec la même recrue
+  const existingDemo =
+    isDemoMode && state.demoCreatedPlayerId
+      ? state.players.find(
+          p =>
+            p.id === state.demoCreatedPlayerId &&
+            p.nomComplet.toLowerCase() === fullName.toLowerCase()
+        )
+      : undefined
+
   const player: Player = {
-    id: `plr-${slug}-${uid('p').slice(-4)}`,
-    nomComplet: `${input.prenom.trim()} ${input.nom.trim()}`,
-    prenom: input.prenom.trim(),
-    nom: input.nom.trim(),
+    id: existingDemo?.id ?? `plr-${slug}-${uid('p').slice(-4)}`,
+    nomComplet: fullName,
+    prenom: cleanPrenom,
+    nom: cleanNom,
     genre: input.genre,
     equipePrincipaleId: equipeIds[0],
     equipeIds,
     passerelle: equipeIds.length > 1,
     poste: input.poste,
     ligne: input.ligne,
-    roles: [],
+    roles: existingDemo?.roles ?? [],
     recrue2026: input.recrue2026,
     provenance: input.provenance?.trim() || null,
     nationalite: {
@@ -515,8 +573,8 @@ export function addPlayerManual(input: NewPlayerInput) {
       tailleCm: input.tailleCm,
       poidsKg: input.poidsKg
     },
-    statutMedicalBase: 'Apte',
-    stats2026_2027: {
+    statutMedicalBase: input.statutMedicalBase ?? 'Apte',
+    stats2026_2027: existingDemo?.stats2026_2027 ?? {
       feuilles: 0,
       essais: null,
       transformations: null,
@@ -526,9 +584,14 @@ export function addPlayerManual(input: NewPlayerInput) {
     }
   }
 
-  setState({ players: [...state.players, player] })
+  const nextPlayers = existingDemo
+    ? state.players.map(p => (p.id === existingDemo.id ? player : p))
+    : [...state.players, player]
+
+  setState({ players: nextPlayers })
   enqueueSupabase({ table: 'spr_players', action: 'upsert', payload: [playerToRow(player)] }, m => toast(m, 'bad'))
   toast(`${player.nomComplet} ajouté à l’effectif.`, 'ok')
+  return player
 }
 
 export function importOvaleRows(rows: OvalePreviewRow[]) {

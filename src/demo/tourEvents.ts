@@ -1,6 +1,7 @@
 import { isDemoMode } from './demoConfig';
 
 export type TourActionName =
+  | 'player_created'
   | 'dispo_filter_clicked'
   | 'player_sheet_opened'
   | 'player_tab_switched'
@@ -16,6 +17,7 @@ export type TourActionName =
   | 'quick_create_opened';
 
 const VALID_ACTIONS = new Set<string>([
+  'player_created',
   'dispo_filter_clicked',
   'player_sheet_opened',
   'player_tab_switched',
