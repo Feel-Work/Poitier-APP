@@ -206,7 +206,7 @@ interface DemoTourActiveProps {
 }
 
 function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactElement {
-  const steps = useMemo(() => getTutorialSteps(), []);
+  const steps = useMemo(() => getTutorialSteps(club.slug), [club.slug]);
   const [stepIndex, setStepIndex] = useState<number>(0);
   const [targetEl, setTargetEl] = useState<Element | null>(null);
   const [spot, setSpot] = useState<SpotlightRect | null>(null);
@@ -315,9 +315,10 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
         const reduced =
           typeof window.matchMedia === 'function' &&
           window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const isTall = el.getBoundingClientRect().height > viewport.height * 0.42;
         el.scrollIntoView({
           behavior: reduced ? 'auto' : 'smooth',
-          block: 'center',
+          block: isTall ? 'start' : 'center',
           inline: 'nearest',
         });
       }
@@ -366,6 +367,21 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
       });
     };
 
+    const handleResize = (): void => {
+      if (activeEl && activeEl.isConnected) {
+        const nextVp = readViewport();
+        if (isOutsideViewport(activeEl, nextVp)) {
+          const isTall = activeEl.getBoundingClientRect().height > nextVp.height * 0.42;
+          activeEl.scrollIntoView({
+            behavior: 'auto',
+            block: isTall ? 'start' : 'center',
+            inline: 'nearest',
+          });
+        }
+      }
+      scheduleUpdate();
+    };
+
     const settle = (): void => {
       update();
       if (Date.now() < settleEnd) {
@@ -385,7 +401,7 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
     }
 
     window.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true });
-    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', handleResize, { passive: true });
 
     return () => {
       settleEnd = 0;
@@ -393,7 +409,7 @@ function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactEl
       if (settleRafId !== 0) window.cancelAnimationFrame(settleRafId);
       if (resizeObserver) resizeObserver.disconnect();
       window.removeEventListener('scroll', scheduleUpdate, { capture: true });
-      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('resize', handleResize);
     };
   }, [currentStep, targetEl]);
 

@@ -86,11 +86,13 @@ import type {
 
 export type MedicalSubTab = 'injuries' | 'cartons'
 export type RpeSubTab = 'donnees' | 'saisie' | 'wellness'
+export type RpeChartLevel = 'equipe' | 'poste' | 'joueur'
 export type PlayerSheetTab = 'profil' | 'tests' | 'blessures' | 'cartons' | 'charge'
 export type MatchesSubTab = 'calendar' | 'standings' | 'lineup'
 export type TestsSubTab = 'board' | 'compare' | 'entry' | 'player'
 
 export interface SrpePrefill {
+  joueurId?: string
   date: string
   typeSeance: TypeSeanceSrpe
   dureeMin: number
@@ -105,6 +107,8 @@ export interface AppState {
   squadStatutFilter: 'all' | StatutEffectif
   medicalSubTab: MedicalSubTab
   rpeSubTab: RpeSubTab
+  rpeChartLevel: RpeChartLevel
+  rpeFocusPlayerId: string | null
   matchesSubTab: MatchesSubTab
   testsSubTab: TestsSubTab
   playerSheetTab: PlayerSheetTab
@@ -174,6 +178,8 @@ let state: AppState = {
   squadStatutFilter: 'all',
   medicalSubTab: 'injuries',
   rpeSubTab: 'donnees',
+  rpeChartLevel: 'equipe',
+  rpeFocusPlayerId: null,
   matchesSubTab: 'calendar',
   testsSubTab: 'board',
   playerSheetTab: 'profil',
@@ -287,6 +293,17 @@ export function setRpeSubTab(rpeSubTab: RpeSubTab) {
   setState({ rpeSubTab })
 }
 
+export function setRpeAnalysisFocus(
+  rpeFocusPlayerId: string | null,
+  rpeChartLevel?: RpeChartLevel
+) {
+  setState(
+    rpeChartLevel !== undefined
+      ? { rpeFocusPlayerId, rpeChartLevel }
+      : { rpeFocusPlayerId }
+  )
+}
+
 export function goToRpe(rpeSubTab: RpeSubTab = 'donnees', prefill: SrpePrefill | null = null) {
   setState({ tab: 'rpe', rpeSubTab, srpePrefill: prefill })
 }
@@ -344,6 +361,10 @@ export function resetAppForTutorial() {
     clubInfoOpen: false,
     meteoOpen: false,
     sidebarCreateOpen: false,
+    rpeSubTab: 'donnees',
+    rpeChartLevel: 'equipe',
+    rpeFocusPlayerId: null,
+    srpePrefill: null,
     matchesSubTab: 'calendar',
     testsSubTab: 'board'
   })

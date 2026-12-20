@@ -10,6 +10,8 @@ export type TourActionName =
   | 'tests_entry_typed'
   | 'tests_compare_opened'
   | 'export_triggered'
+  | 'rpe_wellness_submitted'
+  | 'rpe_wellness_analysis_viewed'
   | 'nav_chat_clicked'
   | 'quick_create_opened';
 
@@ -23,6 +25,8 @@ const VALID_ACTIONS = new Set<string>([
   'tests_entry_typed',
   'tests_compare_opened',
   'export_triggered',
+  'rpe_wellness_submitted',
+  'rpe_wellness_analysis_viewed',
   'nav_chat_clicked',
   'quick_create_opened',
 ]);

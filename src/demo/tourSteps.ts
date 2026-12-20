@@ -1,5 +1,6 @@
 export {
   getChapterMeta,
+  getTourSteps,
   getTutorialSteps,
   SPR_TUTORIAL_STEPS,
   TOUR_CHAPTERS,

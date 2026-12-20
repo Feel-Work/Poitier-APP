@@ -1,10 +1,14 @@
+import { todayIso } from '../constants';
 import {
   ensureDemoPlayerOpen,
   getAppStateSnapshot,
+  goToRpe,
   openPlayerSheet,
   openQuickCreate,
   resetAppForTutorial,
+  scopedPlayers,
   setMatchesSubTab,
+  setRpeAnalysisFocus,
   setSidebarCreateOpen,
   setTab,
   setTeamScope,
@@ -15,7 +19,7 @@ import type { TourActionName } from './tourEvents';
 
 export type TourInteractionMode = 'modal' | 'info' | 'click' | 'input';
 
-export type TourChapterId = 'accueil' | 'effectif' | 'matchs' | 'tests' | 'comm';
+export type TourChapterId = 'accueil' | 'effectif' | 'matchs' | 'tests' | 'rpe' | 'comm';
 
 export interface TourChapter {
   id: TourChapterId;
@@ -29,7 +33,8 @@ export const TOUR_CHAPTERS: readonly TourChapter[] = [
   { id: 'effectif', order: 2, label: '2. Effectif & Médical', shortLabel: 'Effectif' },
   { id: 'matchs', order: 3, label: '3. Matchs', shortLabel: 'Matchs' },
   { id: 'tests', order: 4, label: '4. Tests & Saisie', shortLabel: 'Tests' },
-  { id: 'comm', order: 5, label: '5. Chat & Action rapide', shortLabel: 'Chat & +' },
+  { id: 'rpe', order: 5, label: '5. Charge & RPE', shortLabel: 'RPE' },
+  { id: 'comm', order: 6, label: '6. Chat & Action rapide', shortLabel: 'Chat & +' },
 ];
 
 export interface TutorialStep {
@@ -58,6 +63,18 @@ function nextFrame(): Promise<void> {
   });
 }
 
+function pickDemoRpePlayerId(): string | null {
+  const snap = getAppStateSnapshot();
+  const scoped = scopedPlayers(snap.players, 'all');
+  const srpeIds = new Set(snap.srpe.map((e) => e.joueurId));
+  const wellIds = new Set(snap.wellness.map((w) => w.joueurId));
+  const candidate =
+    scoped.find((p) => srpeIds.has(p.id) && wellIds.has(p.id)) ??
+    scoped.find((p) => srpeIds.has(p.id)) ??
+    scoped[0];
+  return candidate?.id ?? null;
+}
+
 export const SPR_TUTORIAL_STEPS: readonly TutorialStep[] = [
   /* ===================== CHAPITRE 1 — ACCUEIL & NAVIGATION ===================== */
   {
@@ -68,7 +85,7 @@ export const SPR_TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'dashboard',
     title: 'Bienvenue au Stade Poitevin Rugby',
     description:
-      'Je suis la Grand’Goule, votre guide sur la plateforme staff SPR. En moins de 2 minutes, parcourons ensemble tout l’outil : pilotage club, effectif et suivi médical, matchs, saisie de tests terrain, chat et accès rapides.',
+      'Je suis la Grand’Goule, votre guide sur la plateforme staff SPR. En moins de 2 minutes, parcourons ensemble tout l’outil : pilotage club, effectif et suivi médical, matchs, tests terrain, RPE & Wellness, chat et accès rapides.',
     beforeEnter: async () => {
       resetAppForTutorial();
       await nextFrame();
@@ -292,7 +309,60 @@ export const SPR_TUTORIAL_STEPS: readonly TutorialStep[] = [
     },
   },
 
-  /* ===================== CHAPITRE 5 — CHAT & ACTION RAPIDE ===================== */
+  /* ===================== CHAPITRE 5 — RPE & WELLNESS ===================== */
+  {
+    id: 'rpe-wellness-entry',
+    chapter: 'rpe',
+    interactionMode: 'click',
+    route: 'rpe',
+    targetSelector: '[data-tour="rpe-wellness-form"]',
+    requiredAction: 'rpe_wellness_submitted',
+    title: 'Simuler une saisie RPE & Wellness',
+    description:
+      'Je calcule la charge interne (sRPE) et le bien-être Hooper autour de chaque séance terrain. Ajuste librement l’effort perçu ou la durée puis clique sur Enregistrer pour simuler une saisie en mémoire.',
+    actionHint: 'Ajustez le RPE ou la durée si besoin, puis cliquez sur « Enregistrer ».',
+    beforeEnter: async () => {
+      openPlayerSheet(null);
+      openQuickCreate(null);
+      setSidebarCreateOpen(false);
+      setTeamScope('all');
+      const demoPlayerId = pickDemoRpePlayerId();
+      setRpeAnalysisFocus(demoPlayerId, 'equipe');
+      goToRpe('saisie', {
+        joueurId: demoPlayerId ?? undefined,
+        date: todayIso(),
+        typeSeance: 'Terrain',
+        dureeMin: 75,
+        rpe: 7,
+        note: 'Simulation séance démo',
+      });
+      await nextFrame();
+    },
+  },
+  {
+    id: 'rpe-wellness-analysis',
+    chapter: 'rpe',
+    interactionMode: 'click',
+    route: 'rpe',
+    targetSelector: '[data-tour="rpe-wellness-analysis"]',
+    requiredAction: 'rpe_wellness_analysis_viewed',
+    title: 'Analyser la charge RPE & Wellness',
+    description:
+      'Ta saisie est déjà intégrée sur la courbe RPE, l’ACWR et l’indice Hooper de ce joueur ! Bascule sur « Équipe » ou « Poste » pour comparer sa charge au groupe.',
+    actionHint: 'Cliquez sur « Équipe » ou « Poste » dans le sélecteur du graphique.',
+    beforeEnter: async () => {
+      openPlayerSheet(null);
+      openQuickCreate(null);
+      setSidebarCreateOpen(false);
+      const snap = getAppStateSnapshot();
+      const focusId = snap.rpeFocusPlayerId ?? pickDemoRpePlayerId();
+      setRpeAnalysisFocus(focusId, 'joueur');
+      goToRpe('donnees');
+      await nextFrame();
+    },
+  },
+
+  /* ===================== CHAPITRE 6 — CHAT & ACTION RAPIDE ===================== */
   {
     id: 'chat-overview',
     chapter: 'comm',
@@ -343,7 +413,7 @@ export const SPR_TUTORIAL_STEPS: readonly TutorialStep[] = [
     route: 'dashboard',
     title: 'Vous avez exploré toute l’application',
     description:
-      'Tableau de bord, Effectif & Médical, Matchs, Tests physiques, Saisie terrain, Chat et + Créer : vous connaissez tout l’espace staff du Stade Poitevin Rugby. À vous de jouer !',
+      'Tableau de bord, Effectif & Médical, Matchs, Tests physiques, RPE & Wellness, Chat et + Créer : vous connaissez tout l’espace staff du Stade Poitevin Rugby. À vous de jouer !',
     beforeEnter: async () => {
       openPlayerSheet(null);
       openQuickCreate(null);
@@ -353,9 +423,26 @@ export const SPR_TUTORIAL_STEPS: readonly TutorialStep[] = [
   },
 ];
 
-export function getTutorialSteps(): readonly TutorialStep[] {
-  return SPR_TUTORIAL_STEPS;
+const AMIENS_RPE_OVERRIDES: Readonly<Record<string, Pick<TutorialStep, 'description'>>> = {
+  'rpe-wellness-entry': {
+    description:
+      'Je calcule la charge interne (sRPE) et le bien-être Hooper autour de chaque entraînement. Ajuste librement l’effort perçu ou la durée puis clique sur Enregistrer pour simuler une saisie en mémoire.',
+  },
+  'rpe-wellness-analysis': {
+    description:
+      'Ta saisie est déjà intégrée sur la courbe RPE, l’ACWR et l’indice Hooper de ce joueur ! Bascule sur « Équipe » ou « Poste » pour comparer sa charge à l’effectif.',
+  },
+};
+
+export function getTutorialSteps(clubSlug?: string): readonly TutorialStep[] {
+  if (clubSlug !== 'amiens-sc') return SPR_TUTORIAL_STEPS;
+  return SPR_TUTORIAL_STEPS.map((step) => {
+    const override = AMIENS_RPE_OVERRIDES[step.id];
+    return override ? { ...step, ...override } : step;
+  });
 }
+
+export const getTourSteps = getTutorialSteps;
 
 export function getChapterMeta(chapterId: TourChapterId): TourChapter {
   return TOUR_CHAPTERS.find((c) => c.id === chapterId) ?? TOUR_CHAPTERS[0];

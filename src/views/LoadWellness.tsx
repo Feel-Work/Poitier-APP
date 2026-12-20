@@ -16,6 +16,7 @@ import {
   todayIso,
   TYPES_SEANCE_SRPE
 } from '../constants'
+import { emitTourAction } from '../demo/tourEvents'
 import { effectiveStatusOf, evaluateHooper } from '../lib/calc'
 import {
   acwrZone,
@@ -39,6 +40,7 @@ import {
   recordSrpe,
   recordWellness,
   scopedPlayers,
+  setRpeAnalysisFocus,
   setRpeSubTab,
   toast,
   toggleTrainingSessionStatus,
@@ -65,6 +67,8 @@ export function RpePage() {
     wellness,
     teamScope,
     rpeSubTab,
+    rpeChartLevel,
+    rpeFocusPlayerId,
     srpePrefill
   } = useApp()
 
@@ -106,6 +110,8 @@ export function RpePage() {
           srpe={srpe}
           wellness={wellness}
           teamScope={teamScope}
+          initialChartLevel={rpeChartLevel}
+          initialFocusPlayerId={rpeFocusPlayerId}
           onNewRpe={() => setRpeSubTab('saisie')}
         />
       )}
@@ -178,6 +184,8 @@ function RpeCollectifOverview({
   srpe,
   wellness,
   teamScope,
+  initialChartLevel,
+  initialFocusPlayerId,
   onNewRpe
 }: {
   scoped: ReturnType<typeof scopedPlayers>
@@ -186,6 +194,8 @@ function RpeCollectifOverview({
   srpe: SrpeEntry[]
   wellness: ReturnType<typeof useApp>['wellness']
   teamScope: ReturnType<typeof useApp>['teamScope']
+  initialChartLevel: ReturnType<typeof useApp>['rpeChartLevel']
+  initialFocusPlayerId: string | null
   onNewRpe: () => void
 }) {
   const today = todayIso()
@@ -208,9 +218,19 @@ function RpeCollectifOverview({
   })
 
   // Portée du graphique de charge : Équipe / Poste / Joueur
-  const [chartLevel, setChartLevel] = useState<'equipe' | 'poste' | 'joueur'>('equipe')
+  const [chartLevel, setChartLevel] = useState<'equipe' | 'poste' | 'joueur'>(initialChartLevel)
   const [chartPoste, setChartPoste] = useState('')
-  const [chartJoueur, setChartJoueur] = useState('')
+  const [chartJoueur, setChartJoueur] = useState(initialFocusPlayerId ?? '')
+
+  useEffect(() => {
+    setChartLevel(initialChartLevel)
+  }, [initialChartLevel])
+
+  useEffect(() => {
+    if (initialFocusPlayerId) {
+      setChartJoueur(initialFocusPlayerId)
+    }
+  }, [initialFocusPlayerId])
 
   const heatRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -817,16 +837,22 @@ function RpeCollectifOverview({
             </div>
           </div>
 
-          <Seg
-            ariaLabel="Portée du graphique de charge"
-            value={chartLevel}
-            onChange={setChartLevel}
-            options={[
-              { value: 'equipe', label: 'Équipe' },
-              { value: 'poste', label: 'Poste' },
-              { value: 'joueur', label: 'Joueur' }
-            ]}
-          />
+          <div data-tour="rpe-wellness-analysis">
+            <Seg
+              ariaLabel="Portée du graphique de charge"
+              value={chartLevel}
+              onChange={next => {
+                setChartLevel(next)
+                setRpeAnalysisFocus(activeChartJoueurId || null, next)
+                emitTourAction('rpe_wellness_analysis_viewed')
+              }}
+              options={[
+                { value: 'equipe', label: 'Équipe' },
+                { value: 'poste', label: 'Poste' },
+                { value: 'joueur', label: 'Joueur' }
+              ]}
+            />
+          </div>
         </div>
 
         {chartLevel === 'poste' && (
@@ -854,7 +880,10 @@ function RpeCollectifOverview({
               id="lc-player-pick"
               className="select"
               value={activeChartJoueurId}
-              onChange={e => setChartJoueur(e.target.value)}
+              onChange={e => {
+                setChartJoueur(e.target.value)
+                setRpeAnalysisFocus(e.target.value || null, chartLevel)
+              }}
             >
               {sortedTrackedForSelect.map(p => (
                 <option key={p.id} value={p.id}>
@@ -1425,9 +1454,12 @@ function HooperEntryForm() {
           <button
             type="button"
             className="btn primary"
+            data-tour="rpe-wellness-submit"
             disabled={!effectiveJoueurId}
             onClick={() => {
               recordWellness({ joueurId: effectiveJoueurId, date, ...vals, note })
+              setRpeAnalysisFocus(effectiveJoueurId, 'joueur')
+              emitTourAction('rpe_wellness_submitted')
               setNote('')
             }}
           >
@@ -1500,6 +1532,7 @@ function SrpeEntryForm({
 
   useEffect(() => {
     if (!prefill) return
+    if (prefill.joueurId) setJoueurId(prefill.joueurId)
     setDate(prefill.date)
     setTypeSeance(prefill.typeSeance)
     setDureeMin(prefill.dureeMin)
@@ -1578,94 +1611,99 @@ function SrpeEntryForm({
           </div>
         </div>
 
-        <div className="grid-2">
-          <div className="card-elev stack" style={{ gap: 10 }}>
-            <div className="row-between">
-              <strong>Effort perçu (Borg CR-10)</strong>
-              <span className="num" style={{ fontWeight: 700, color: rpeColorVar(rpe) }}>
-                {rpe}/10 · {BORG_CR10.find(b => b.valeur === Math.round(rpe))?.libelle ?? ''}
-              </span>
+        <div className="stack" style={{ gap: 14 }} data-tour="rpe-wellness-form">
+          <div className="grid-2">
+            <div className="card-elev stack" style={{ gap: 10 }}>
+              <div className="row-between">
+                <strong>Effort perçu (Borg CR-10)</strong>
+                <span className="num" style={{ fontWeight: 700, color: rpeColorVar(rpe) }}>
+                  {rpe}/10 · {BORG_CR10.find(b => b.valeur === Math.round(rpe))?.libelle ?? ''}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={10}
+                step={0.5}
+                value={rpe}
+                className="hooper-slider"
+                onChange={e => setRpe(Number(e.target.value))}
+              />
+              <div className="rpe-quick-row">
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    className="rpe-num-btn num"
+                    aria-pressed={Math.round(rpe) === n}
+                    style={{ ['--rc' as string]: rpeColorVar(n) }}
+                    onClick={() => setRpe(n)}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={10}
-              step={0.5}
-              value={rpe}
-              className="hooper-slider"
-              onChange={e => setRpe(Number(e.target.value))}
-            />
-            <div className="rpe-quick-row">
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => (
-                <button
-                  key={n}
-                  type="button"
-                  className="rpe-num-btn num"
-                  aria-pressed={Math.round(rpe) === n}
-                  style={{ ['--rc' as string]: rpeColorVar(n) }}
-                  onClick={() => setRpe(n)}
-                >
-                  {n}
-                </button>
-              ))}
+
+            <div className="card-elev stack" style={{ gap: 10 }}>
+              <div className="row-between">
+                <strong>Durée (minutes)</strong>
+                <span className="num" style={{ fontWeight: 700 }}>
+                  {dureeMin} min
+                </span>
+              </div>
+              <div className="chip-group">
+                {[45, 60, 75, 80, 90].map(m => (
+                  <button
+                    key={m}
+                    type="button"
+                    className="chip num"
+                    aria-pressed={dureeMin === m}
+                    onClick={() => setDureeMin(m)}
+                  >
+                    {m}'
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                min={0}
+                max={240}
+                className="input num"
+                value={dureeMin}
+                onChange={e => setDureeMin(Math.max(0, Number(e.target.value) || 0))}
+              />
             </div>
           </div>
 
-          <div className="card-elev stack" style={{ gap: 10 }}>
-            <div className="row-between">
-              <strong>Durée (minutes)</strong>
-              <span className="num" style={{ fontWeight: 700 }}>
-                {dureeMin} min
-              </span>
-            </div>
-            <div className="chip-group">
-              {[45, 60, 75, 80, 90].map(m => (
-                <button
-                  key={m}
-                  type="button"
-                  className="chip num"
-                  aria-pressed={dureeMin === m}
-                  onClick={() => setDureeMin(m)}
-                >
-                  {m}'
-                </button>
-              ))}
-            </div>
+          <div className="field">
+            <label htmlFor="sr-note">Note facultative</label>
             <input
-              type="number"
-              min={0}
-              max={240}
-              className="input num"
-              value={dureeMin}
-              onChange={e => setDureeMin(Math.max(0, Number(e.target.value) || 0))}
+              id="sr-note"
+              className="input"
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              placeholder="Opposition collective, travail vitesse…"
             />
           </div>
-        </div>
 
-        <div className="field">
-          <label htmlFor="sr-note">Note facultative</label>
-          <input
-            id="sr-note"
-            className="input"
-            value={note}
-            onChange={e => setNote(e.target.value)}
-            placeholder="Opposition collective, travail vitesse…"
-          />
-        </div>
-
-        <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!effectiveJoueurId}
-            onClick={() => {
-              recordSrpe({ joueurId: effectiveJoueurId, date, typeSeance, rpe, dureeMin, note })
-              setNote('')
-            }}
-          >
-            <Icon name="check" size={16} />
-            Enregistrer ({chargeUA} UA)
-          </button>
+          <div className="row" style={{ justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="btn primary"
+              data-tour="rpe-wellness-submit"
+              disabled={!effectiveJoueurId}
+              onClick={() => {
+                recordSrpe({ joueurId: effectiveJoueurId, date, typeSeance, rpe, dureeMin, note })
+                setRpeAnalysisFocus(effectiveJoueurId, 'joueur')
+                emitTourAction('rpe_wellness_submitted')
+                setNote('')
+              }}
+            >
+              <Icon name="check" size={16} />
+              Enregistrer ({chargeUA} UA)
+            </button>
+          </div>
         </div>
       </section>
 
