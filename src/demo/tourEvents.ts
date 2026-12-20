@@ -4,8 +4,28 @@ export type TourActionName =
   | 'dispo_filter_clicked'
   | 'player_sheet_opened'
   | 'player_tab_switched'
+  | 'nav_matches_clicked'
+  | 'nav_tests_clicked'
+  | 'tests_entry_opened'
+  | 'tests_entry_typed'
   | 'tests_compare_opened'
-  | 'export_triggered';
+  | 'export_triggered'
+  | 'nav_chat_clicked'
+  | 'quick_create_opened';
+
+const VALID_ACTIONS = new Set<string>([
+  'dispo_filter_clicked',
+  'player_sheet_opened',
+  'player_tab_switched',
+  'nav_matches_clicked',
+  'nav_tests_clicked',
+  'tests_entry_opened',
+  'tests_entry_typed',
+  'tests_compare_opened',
+  'export_triggered',
+  'nav_chat_clicked',
+  'quick_create_opened',
+]);
 
 interface TourActionDetail {
   actionName: TourActionName;
@@ -14,13 +34,7 @@ interface TourActionDetail {
 const TOUR_EVENT_NAME = 'spr:demo-tour-action';
 
 function isTourActionName(value: unknown): value is TourActionName {
-  return (
-    value === 'dispo_filter_clicked' ||
-    value === 'player_sheet_opened' ||
-    value === 'player_tab_switched' ||
-    value === 'tests_compare_opened' ||
-    value === 'export_triggered'
-  );
+  return typeof value === 'string' && VALID_ACTIONS.has(value);
 }
 
 /** Émet un événement d'action du tutoriel (no-op strict hors mode démo). */
@@ -52,19 +66,25 @@ export function onTourAction(handler: (actionName: TourActionName) => void): () 
   };
 }
 
-function findRenderedElement(selector: string): Element | null {
-  if (typeof document === 'undefined') return null;
+/** Trouve le premier élément correspondant au sélecteur qui est réellement visible (dimensions > 0). */
+export function findRenderedElement(selector: string): Element | null {
+  if (typeof document === 'undefined' || !selector) return null;
   const matches = document.querySelectorAll(selector);
   for (let i = 0; i < matches.length; i += 1) {
     const candidate = matches[i];
-    if (candidate && candidate.getClientRects().length > 0) {
+    if (!candidate) continue;
+    const rect = candidate.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
       return candidate;
     }
   }
   return null;
 }
 
-/** Attend qu'un élément rendu correspondant à `selector` apparaisse dans le DOM. */
+/**
+ * Attend qu'un élément rendu correspondant à `selector` apparaisse dans le DOM
+ * (MutationObserver + court polling de secours pour les changements CSS/animations).
+ */
 export function waitForElement(selector: string, timeoutMs = 4000): Promise<Element | null> {
   if (!isDemoMode || typeof document === 'undefined' || typeof window === 'undefined') {
     return Promise.resolve(null);
@@ -74,7 +94,7 @@ export function waitForElement(selector: string, timeoutMs = 4000): Promise<Elem
   if (immediate) return Promise.resolve(immediate);
 
   const root = document.body ?? document.documentElement;
-  if (!root || typeof MutationObserver === 'undefined') {
+  if (!root) {
     return Promise.resolve(null);
   }
 
@@ -84,25 +104,32 @@ export function waitForElement(selector: string, timeoutMs = 4000): Promise<Elem
     const finish = (result: Element | null): void => {
       if (settled) return;
       settled = true;
-      observer.disconnect();
+      observer?.disconnect();
+      window.clearInterval(pollId);
       window.clearTimeout(timerId);
       resolve(result);
     };
 
-    const observer = new MutationObserver(() => {
+    const check = (): void => {
       const found = findRenderedElement(selector);
       if (found) finish(found);
-    });
+    };
 
+    const observer =
+      typeof MutationObserver !== 'undefined' ? new MutationObserver(check) : null;
+
+    if (observer) {
+      observer.observe(root, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-tour', 'hidden', 'style', 'class', 'open'],
+      });
+    }
+
+    const pollId = window.setInterval(check, 120);
     const timerId = window.setTimeout(() => {
       finish(findRenderedElement(selector));
     }, timeoutMs);
-
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['data-tour', 'hidden', 'style', 'class'],
-    });
   });
 }

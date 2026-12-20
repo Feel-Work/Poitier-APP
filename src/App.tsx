@@ -2,7 +2,7 @@
 // Navigation plate 6 onglets, zéro sous-menu caché, blason inversé blanc sur fond sombre,
 // météo coulissante optionnelle à gauche et modale « Infos club & staff ».
 
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import logoCrest from './assets/logo-spr-2021.webp'
 import ClubInfoModal from './components/ClubInfoModal'
 import { SidebarMeteoPanel, usePoitiersMeteo, WeatherTrigger } from './components/MeteoCard'
@@ -18,13 +18,14 @@ import { DemoGate } from './demo/DemoGate'
 import { useDemoSession } from './demo/demoSession'
 import { DemoTimerBar } from './demo/DemoTimerBar'
 import { DemoTour } from './demo/DemoTour'
+import { emitTourAction } from './demo/tourEvents'
 import { CLUB_INFO, META_INFO } from './lib/seed'
 import {
   initSupabaseSync,
-  openPlayerSheet,
   openQuickCreate,
   setClubInfoOpen,
   setMeteoOpen,
+  setSidebarCreateOpen,
   setTab,
   setTheme,
   syncSeedToSupabase,
@@ -42,18 +43,12 @@ export default function App() {
   const s = useApp()
   const demoSession = useDemoSession()
   const [mini, setMini] = useState(false)
-  const [createOpen, setCreateOpen] = useState(false)
   const { meteo, loading: meteoLoading, refresh: refreshMeteo } = usePoitiersMeteo()
+  const createOpen = s.sidebarCreateOpen
 
-  const handleTourStepEnter = useCallback((stepIndex: number) => {
-    if (stepIndex === 0) {
-      openPlayerSheet(null)
-      setTab('dashboard')
-    } else if (stepIndex === 3) {
-      openPlayerSheet(null)
-      setTab('tests')
-    }
-  }, [])
+  useEffect(() => {
+    if (createOpen && mini) setMini(false)
+  }, [createOpen, mini])
 
   useEffect(() => {
     document.documentElement.dataset.theme = s.theme
@@ -99,7 +94,7 @@ export default function App() {
       style={demoExpired ? { filter: 'blur(6px)', pointerEvents: 'none', userSelect: 'none' } : undefined}
     >
       {/* Barre latérale Desktop (>= 960 px) : blason cliquable (replier/déplier) + STADE POITEVIN + météo + navigation */}
-      <aside className="sidebar" aria-label="Navigation principale">
+      <aside className="sidebar" aria-label="Navigation principale" data-tour="nav-sidebar">
         <div className="sidebar-brand">
           <button
             type="button"
@@ -137,7 +132,7 @@ export default function App() {
 
         <nav className="sidebar-nav" aria-label="Onglets">
           {/* Bouton « + » Créer déroulant : RPE, Séances, Wellness, Tests physiques, Médical */}
-          <div className="side-create-wrap">
+          <div className="side-create-wrap" data-tour="quick-create-menu">
             <button
               type="button"
               className={`side-create-btn${createOpen && !mini ? ' open' : ''}${
@@ -148,10 +143,11 @@ export default function App() {
               aria-current={inCreateView ? 'page' : undefined}
               title={mini ? 'Créer (RPE / Wellness, Séances, Tests physiques, Médical)' : undefined}
               onClick={() => {
+                emitTourAction('quick_create_opened')
                 if (mini) {
                   openQuickCreate('menu')
                 } else {
-                  setCreateOpen(o => !o)
+                  setSidebarCreateOpen(!createOpen)
                 }
               }}
             >
@@ -181,8 +177,13 @@ export default function App() {
                     key={opt.id}
                     type="button"
                     className="side-sub-btn"
+                    data-tour={opt.id === 'tests' ? 'nav-tests' : undefined}
                     aria-current={s.tab === opt.tab ? 'page' : undefined}
-                    onClick={() => opt.open()}
+                    onClick={() => {
+                      if (opt.id === 'tests') emitTourAction('nav_tests_clicked')
+                      setSidebarCreateOpen(false)
+                      opt.open()
+                    }}
                   >
                     <Icon name={opt.icon} size={16} />
                     <span style={{ flex: 1 }}>{opt.label}</span>
@@ -200,9 +201,20 @@ export default function App() {
               key={item.id}
               type="button"
               className="side-tab"
+              data-tour={
+                item.id === 'matches'
+                  ? 'nav-matches'
+                  : item.id === 'chat'
+                  ? 'nav-chat'
+                  : undefined
+              }
               title={mini ? item.label : undefined}
               aria-current={s.tab === item.id ? 'page' : undefined}
-              onClick={() => setTab(item.id)}
+              onClick={() => {
+                if (item.id === 'matches') emitTourAction('nav_matches_clicked')
+                if (item.id === 'chat') emitTourAction('nav_chat_clicked')
+                setTab(item.id)
+              }}
             >
               <Icon name={item.icon} size={19} />
               <span className="hide-mini">{item.label}</span>
@@ -348,14 +360,25 @@ export default function App() {
       </div>
 
       {/* Barre basse mobile : 6 onglets plats */}
-      <nav className="bottom-nav" aria-label="Navigation mobile">
+      <nav className="bottom-nav" aria-label="Navigation mobile" data-tour="nav-sidebar">
         {NAV_TABS.map(item => (
           <button
             key={item.id}
             type="button"
             className="bottom-tab"
+            data-tour={
+              item.id === 'matches'
+                ? 'nav-matches'
+                : item.id === 'chat'
+                ? 'nav-chat'
+                : undefined
+            }
             aria-current={s.tab === item.id ? 'page' : undefined}
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              if (item.id === 'matches') emitTourAction('nav_matches_clicked')
+              if (item.id === 'chat') emitTourAction('nav_chat_clicked')
+              setTab(item.id)
+            }}
           >
             <Icon name={item.icon} size={20} />
             <span>{item.shortLabel}</span>
@@ -372,7 +395,7 @@ export default function App() {
       <Toasts />
     </div>
     {isDemoMode && demoSession.active && demoSession.status === 'tutorial' && (
-      <DemoTour onStepEnter={handleTourStepEnter} />
+      <DemoTour />
     )}
     {isDemoMode && demoSession.active && demoSession.status === 'demo_active' && <DemoTimerBar />}
     {demoExpired && <DemoExpiredModal />}

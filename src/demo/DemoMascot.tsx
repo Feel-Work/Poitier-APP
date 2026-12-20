@@ -1,66 +1,75 @@
 import type { CSSProperties, ReactElement } from 'react';
-import atlasUrl from '../assets/dragon/atlas.webp';
-import atlasData from '../assets/dragon/atlas.json';
+import grandGouleUrl from '../assets/grandegoule-poitiers.webp';
 import type { ClubDemoConfig } from './demoConfig';
 
-/** [sx, sy, sw, sh, dx, dy, dw, dh] */
-type AtlasFrame = readonly [number, number, number, number, number, number, number, number];
+export type MascotVariant = 'modal' | 'companion' | 'compact';
 
-interface AtlasJson {
-  frames: ReadonlyArray<AtlasFrame | null>;
+export interface MascotFigureProps {
+  club: ClubDemoConfig;
+  variant?: MascotVariant;
+  side?: 'left' | 'right';
+  height?: number;
+  className?: string;
 }
 
-const atlas = atlasData as unknown as AtlasJson;
+const DEFAULT_HEIGHT: Record<MascotVariant, number> = {
+  modal: 204,
+  companion: 146,
+  compact: 108,
+};
 
-/** Dimensions de la planche (puissance de 2 englobant les frames : max x 2043, max y 1005). */
-const ATLAS_WIDTH = 2048;
-const ATLAS_HEIGHT = 1024;
-/** Frame 71 : dragon entier, lisible (182×167). */
-const AVATAR_FRAME_INDEX = 71;
-/** Part du cadre occupée par le dragon (le reste = marge). */
-const FILL_RATIO = 0.86;
+/**
+ * Illustration plein pied de la Grand'Goule avec son ballon de rugby (fond transparent, object-contain).
+ * Remplace l'ancien avatar rond rogné dans tout le parcours de démonstration.
+ */
+export function MascotFigure({
+  club,
+  variant = 'companion',
+  side = 'left',
+  height,
+  className = '',
+}: MascotFigureProps): ReactElement {
+  const resolvedHeight = height ?? DEFAULT_HEIGHT[variant];
+  const style: CSSProperties = {
+    ['--mascot-h' as string]: `${resolvedHeight}px`,
+  };
+
+  if (club.mascotType !== 'dragon-atlas') {
+    return (
+      <div
+        className={`mascot-figure mascot-figure-${variant} mascot-figure-fallback ${className}`.trim()}
+        style={style}
+        role="img"
+        aria-label={club.clubName}
+      >
+        <span className="mascot-fallback-badge">{club.mascotFallbackLabel}</span>
+      </div>
+    );
+  }
+
+  return (
+    <figure
+      className={`mascot-figure mascot-figure-${variant} mascot-side-${side} ${className}`.trim()}
+      style={style}
+    >
+      <img
+        src={grandGouleUrl}
+        alt={`${club.mascotName} — mascotte ${club.clubName}`}
+        className="mascot-figure-img"
+        draggable={false}
+      />
+      <span className="mascot-ground-shadow" aria-hidden="true" />
+    </figure>
+  );
+}
 
 interface DemoMascotProps {
   club: ClubDemoConfig;
   size?: number;
 }
 
-export function DemoMascot({ club, size = 48 }: DemoMascotProps): ReactElement {
-  const frame = atlas.frames[AVATAR_FRAME_INDEX];
-  const boxStyle: CSSProperties = { width: size, height: size };
-
-  if (club.mascotType !== 'dragon-atlas' || !frame) {
-    return (
-      <span
-        className="demo-mascot demo-mascot-fallback"
-        style={{ ...boxStyle, fontSize: Math.max(10, Math.round(size * 0.28)) }}
-        role="img"
-        aria-label={club.clubName}
-      >
-        {club.mascotFallbackLabel}
-      </span>
-    );
-  }
-
-  const [sx, sy, sw, sh] = frame;
-  const scale = (size * FILL_RATIO) / Math.max(sw, sh);
-  const offsetX = (size - sw * scale) / 2 - sx * scale;
-  const offsetY = (size - sh * scale) / 2 - sy * scale;
-
-  const spriteStyle: CSSProperties = {
-    ...boxStyle,
-    backgroundImage: `url(${atlasUrl})`,
-    backgroundRepeat: 'no-repeat',
-    backgroundSize: `${ATLAS_WIDTH * scale}px ${ATLAS_HEIGHT * scale}px`,
-    backgroundPosition: `${offsetX}px ${offsetY}px`,
-  };
-
-  return (
-    <span
-      className="demo-mascot demo-mascot-sprite"
-      style={spriteStyle}
-      role="img"
-      aria-label={club.mascotName}
-    />
-  );
+/** Compatibilité pour DemoGate et DemoExpiredModal — affiche la mascotte plein pied. */
+export function DemoMascot({ club, size = 160 }: DemoMascotProps): ReactElement {
+  const displayHeight = size < 96 ? Math.round(size * 2.3) : size;
+  return <MascotFigure club={club} variant="modal" height={displayHeight} />;
 }

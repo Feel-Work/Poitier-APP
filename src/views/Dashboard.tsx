@@ -174,7 +174,12 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
         <div className="d-col">
           {/* Carte Prochain match (vraie date pour F3, sinon bilan réel + mention FFR / Oval-e) */}
           {!activeTeam || activeTeam.calendrierDisponible ? (
-            <button type="button" className="card tap" onClick={() => setTab('matches')}>
+            <button
+              type="button"
+              className="card tap"
+              data-tour="dashboard-highlights"
+              onClick={() => setTab('matches')}
+            >
               <div className="next-match">
                 <span className="date-box">
                   <small>{nextDow}</small>
@@ -194,7 +199,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
               </div>
             </button>
           ) : (
-            <section className="card">
+            <section className="card" data-tour="dashboard-highlights">
               <div className="row-between">
                 <div>
                   <p className="eyebrow">Prochain match · {activeTeam.nomCourt}</p>
@@ -383,7 +388,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                     key={d.key}
                     type="button"
                     className="dispo-tile"
-                    data-tour="dispo-counter"
+                    data-tour={d.key === 'Apte' ? 'dispo-counter-apte' : 'dispo-counter'}
                     style={{ ['--c' as string]: d.color }}
                     onClick={() => {
                       emitTourAction('dispo_filter_clicked')

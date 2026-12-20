@@ -2,26 +2,32 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
   type MouseEvent,
   type ReactElement,
 } from 'react';
+import { openPlayerSheet, openQuickCreate, resetAppForTutorial, setSidebarCreateOpen } from '../store';
 import { isDemoMode, type ClubDemoConfig } from './demoConfig';
-import { DemoMascot } from './DemoMascot';
+import { MascotFigure } from './DemoMascot';
 import { resumeDemo, startDemoTimer, useDemoSession } from './demoSession';
-import { onTourAction, waitForElement } from './tourEvents';
-import { getTourSteps } from './tourSteps';
+import { findRenderedElement, onTourAction, waitForElement } from './tourEvents';
+import {
+  getChapterMeta,
+  getTutorialSteps,
+  TOUR_CHAPTERS,
+  type TutorialStep,
+} from './tutorialSteps';
 import './demo.css';
 import './demo-tour.css';
 
-const SKIP_DELAY_MS = 15_000;
 const WAIT_TIMEOUT_MS = 4_000;
-const SPOTLIGHT_PAD = 6;
+const SPOTLIGHT_PAD = 8;
 const VIEWPORT_MARGIN = 12;
-const BUBBLE_GAP = 14;
-const SETTLE_WINDOW_MS = 550;
+const STAGE_GAP = 16;
+const SETTLE_WINDOW_MS = 650;
 
 interface SpotlightRect {
   left: number;
@@ -37,18 +43,14 @@ interface ViewportSize {
   height: number;
 }
 
-interface BubblePos {
+interface StagePlacement {
   left: number;
   top: number;
-}
-
-export interface DemoTourProps {
-  /** Hook optionnel appelé avant chaque étape (index 0 à 4) pour préparer la bonne vue. */
-  onStepEnter?: ((stepIndex: number) => void | Promise<void>) | undefined;
+  mascotSide: 'left' | 'right';
 }
 
 function readViewport(): ViewportSize {
-  if (typeof window === 'undefined') return { width: 1024, height: 768 };
+  if (typeof window === 'undefined') return { width: 1280, height: 800 };
   return {
     width: window.innerWidth,
     height: window.innerHeight,
@@ -58,10 +60,10 @@ function readViewport(): ViewportSize {
 function measureSpotlight(el: Element, vp: ViewportSize): SpotlightRect | null {
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return null;
-  const left = Math.max(0, rect.left - SPOTLIGHT_PAD);
-  const top = Math.max(0, rect.top - SPOTLIGHT_PAD);
-  const right = Math.min(vp.width, rect.right + SPOTLIGHT_PAD);
-  const bottom = Math.min(vp.height, rect.bottom + SPOTLIGHT_PAD);
+  const left = Math.max(2, rect.left - SPOTLIGHT_PAD);
+  const top = Math.max(2, rect.top - SPOTLIGHT_PAD);
+  const right = Math.min(vp.width - 2, rect.right + SPOTLIGHT_PAD);
+  const bottom = Math.min(vp.height - 2, rect.bottom + SPOTLIGHT_PAD);
   const width = Math.max(0, right - left);
   const height = Math.max(0, bottom - top);
   if (width <= 0 || height <= 0) return null;
@@ -70,7 +72,7 @@ function measureSpotlight(el: Element, vp: ViewportSize): SpotlightRect | null {
 
 function isOutsideViewport(el: Element, vp: ViewportSize): boolean {
   const rect = el.getBoundingClientRect();
-  const safeMargin = 24;
+  const safeMargin = 32;
   return (
     rect.top < safeMargin ||
     rect.left < safeMargin ||
@@ -79,51 +81,118 @@ function isOutsideViewport(el: Element, vp: ViewportSize): boolean {
   );
 }
 
-function computeBubblePosition(
+function computeStagePlacement(
   spot: SpotlightRect | null,
-  bubbleW: number,
-  bubbleH: number,
+  stageW: number,
+  stageH: number,
   vp: ViewportSize,
-): BubblePos {
-  const maxLeft = Math.max(VIEWPORT_MARGIN, vp.width - bubbleW - VIEWPORT_MARGIN);
-  const maxTop = Math.max(VIEWPORT_MARGIN, vp.height - bubbleH - VIEWPORT_MARGIN);
+): StagePlacement {
+  const maxLeft = Math.max(VIEWPORT_MARGIN, vp.width - stageW - VIEWPORT_MARGIN);
+  const maxTop = Math.max(VIEWPORT_MARGIN, vp.height - stageH - VIEWPORT_MARGIN);
+
+  const clampLeft = (x: number): number => Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, x));
+  const clampTop = (y: number): number => Math.min(maxTop, Math.max(VIEWPORT_MARGIN, y));
 
   if (!spot) {
     return {
-      left: Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, (vp.width - bubbleW) / 2)),
-      top: Math.min(maxTop, Math.max(VIEWPORT_MARGIN, (vp.height - bubbleH) / 2)),
+      left: clampLeft((vp.width - stageW) / 2),
+      top: clampTop((vp.height - stageH) / 2),
+      mascotSide: 'left',
     };
   }
 
-  const centeredLeft = spot.left + spot.width / 2 - bubbleW / 2;
-  const clampedLeft = Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, centeredLeft));
-  const spaceBelow = vp.height - spot.bottom - BUBBLE_GAP - VIEWPORT_MARGIN;
-  const spaceAbove = spot.top - BUBBLE_GAP - VIEWPORT_MARGIN;
+  const spaceBelow = vp.height - spot.bottom - STAGE_GAP - VIEWPORT_MARGIN;
+  const spaceAbove = spot.top - STAGE_GAP - VIEWPORT_MARGIN;
+  const spaceRight = vp.width - spot.right - STAGE_GAP - VIEWPORT_MARGIN;
+  const spaceLeft = spot.left - STAGE_GAP - VIEWPORT_MARGIN;
 
-  if (spaceBelow >= bubbleH) {
-    return { left: clampedLeft, top: Math.min(maxTop, spot.bottom + BUBBLE_GAP) };
-  }
-  if (spaceAbove >= bubbleH) {
-    return { left: clampedLeft, top: Math.max(VIEWPORT_MARGIN, spot.top - bubbleH - BUBBLE_GAP) };
-  }
+  const isTallSideTarget = spot.height > vp.height * 0.5 && spot.width < vp.width * 0.45;
 
-  if (vp.width >= 720) {
-    const spaceRight = vp.width - spot.right - BUBBLE_GAP - VIEWPORT_MARGIN;
-    const spaceLeft = spot.left - BUBBLE_GAP - VIEWPORT_MARGIN;
-    const centeredTop = spot.top + spot.height / 2 - bubbleH / 2;
-    const clampedTop = Math.min(maxTop, Math.max(VIEWPORT_MARGIN, centeredTop));
-    if (spaceRight >= bubbleW) {
-      return { left: Math.min(maxLeft, spot.right + BUBBLE_GAP), top: clampedTop };
+  // Choix du flanc de la mascotte : à gauche (regard naturel vers la carte) sauf si la cible est collée à gauche en mode dessus/dessous
+  const pickHorizontalMascotSide = (leftPos: number): 'left' | 'right' => {
+    if (vp.width < 680) return 'left';
+    const roomOnRight = vp.width - (leftPos + stageW);
+    const roomOnLeft = leftPos;
+    if (spot.left < 160 && roomOnRight > roomOnLeft + 80) {
+      return 'right';
     }
-    if (spaceLeft >= bubbleW) {
-      return { left: Math.max(VIEWPORT_MARGIN, spot.left - bubbleW - BUBBLE_GAP), top: clampedTop };
-    }
+    return 'left';
+  };
+
+  const tryRight = (): StagePlacement | null => {
+    if (spaceRight < stageW) return null;
+    const idealTop = isTallSideTarget
+      ? Math.min(maxTop, Math.max(VIEWPORT_MARGIN + 44, vp.height * 0.24))
+      : clampTop(spot.top + spot.height / 2 - stageH / 2);
+    return {
+      left: clampLeft(spot.right + STAGE_GAP),
+      top: clampTop(idealTop),
+      mascotSide: 'left',
+    };
+  };
+
+  const tryLeft = (): StagePlacement | null => {
+    if (spaceLeft < stageW) return null;
+    const idealTop = isTallSideTarget
+      ? Math.min(maxTop, Math.max(VIEWPORT_MARGIN + 44, vp.height * 0.24))
+      : clampTop(spot.top + spot.height / 2 - stageH / 2);
+    return {
+      left: clampLeft(spot.left - stageW - STAGE_GAP),
+      top: clampTop(idealTop),
+      mascotSide: 'left',
+    };
+  };
+
+  const tryBelow = (): StagePlacement | null => {
+    if (spaceBelow < stageH) return null;
+    const left = clampLeft(spot.left + spot.width / 2 - stageW / 2);
+    return {
+      left,
+      top: clampTop(spot.bottom + STAGE_GAP),
+      mascotSide: pickHorizontalMascotSide(left),
+    };
+  };
+
+  const tryAbove = (): StagePlacement | null => {
+    if (spaceAbove < stageH) return null;
+    const left = clampLeft(spot.left + spot.width / 2 - stageW / 2);
+    return {
+      left,
+      top: clampTop(spot.top - stageH - STAGE_GAP),
+      mascotSide: pickHorizontalMascotSide(left),
+    };
+  };
+
+  const order = isTallSideTarget
+    ? [tryRight, tryLeft, tryBelow, tryAbove]
+    : [tryBelow, tryAbove, tryRight, tryLeft];
+
+  for (const fn of order) {
+    const candidate = fn();
+    if (candidate) return candidate;
   }
 
+  // Fallback sûr : choisit la zone la plus grande sans jamais déborder du viewport
+  const centeredLeft = clampLeft(spot.left + spot.width / 2 - stageW / 2);
+  if (spaceRight >= spaceBelow && spaceRight >= spaceAbove && vp.width >= 760) {
+    return {
+      left: clampLeft(spot.right + STAGE_GAP),
+      top: clampTop(spot.top),
+      mascotSide: 'left',
+    };
+  }
   if (spaceBelow >= spaceAbove) {
-    return { left: clampedLeft, top: Math.min(maxTop, Math.max(VIEWPORT_MARGIN, spot.bottom + BUBBLE_GAP)) };
+    return {
+      left: centeredLeft,
+      top: clampTop(spot.bottom + STAGE_GAP),
+      mascotSide: pickHorizontalMascotSide(centeredLeft),
+    };
   }
-  return { left: clampedLeft, top: Math.max(VIEWPORT_MARGIN, Math.min(maxTop, spot.top - bubbleH - BUBBLE_GAP)) };
+  return {
+    left: centeredLeft,
+    top: clampTop(spot.top - stageH - STAGE_GAP),
+    mascotSide: pickHorizontalMascotSide(centeredLeft),
+  };
 }
 
 function swallowClick(e: MouseEvent<HTMLDivElement>): void {
@@ -133,75 +202,106 @@ function swallowClick(e: MouseEvent<HTMLDivElement>): void {
 
 interface DemoTourActiveProps {
   club: ClubDemoConfig;
-  expiresAt: number | null;
-  onStepEnter?: ((stepIndex: number) => void | Promise<void>) | undefined;
+  hasStartedTimer: boolean;
 }
 
-function DemoTourActive({ club, expiresAt, onStepEnter }: DemoTourActiveProps): ReactElement {
-  const steps = getTourSteps(club.slug);
+function DemoTourActive({ club, hasStartedTimer }: DemoTourActiveProps): ReactElement {
+  const steps = useMemo(() => getTutorialSteps(), []);
   const [stepIndex, setStepIndex] = useState<number>(0);
-  const [phase, setPhase] = useState<'step' | 'done'>('step');
-  const [showSkip, setShowSkip] = useState<boolean>(false);
   const [targetEl, setTargetEl] = useState<Element | null>(null);
   const [spot, setSpot] = useState<SpotlightRect | null>(null);
   const [vp, setVp] = useState<ViewportSize>(() => readViewport());
-  const [bubblePos, setBubblePos] = useState<BubblePos>({ left: VIEWPORT_MARGIN, top: VIEWPORT_MARGIN });
+  const [placement, setPlacement] = useState<StagePlacement>({
+    left: VIEWPORT_MARGIN,
+    top: VIEWPORT_MARGIN,
+    mascotSide: 'left',
+  });
   const [targetMissing, setTargetMissing] = useState<boolean>(false);
+  const [inputCompleted, setInputCompleted] = useState<boolean>(false);
+  const [confirmExit, setConfirmExit] = useState<boolean>(false);
 
-  const bubbleRef = useRef<HTMLDivElement | null>(null);
-  const onStepEnterRef = useRef(onStepEnter);
-  onStepEnterRef.current = onStepEnter;
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const currentStep: TutorialStep | undefined = steps[stepIndex];
 
-  const currentStep = steps[stepIndex];
-
-  const advanceFromStep = useCallback(
-    (index: number): void => {
-      if (index + 1 >= steps.length) {
-        setPhase('done');
-        return;
-      }
-      setStepIndex(index + 1);
+  const goToStep = useCallback(
+    (nextIndex: number): void => {
+      const clamped = Math.max(0, Math.min(steps.length - 1, nextIndex));
+      setConfirmExit(false);
+      setInputCompleted(false);
+      setStepIndex(clamped);
     },
     [steps.length],
   );
 
-  // Préparation de la vue, recherche de la cible et abonnement à l'action requise.
+  const handleFinishTour = useCallback(
+    (returnToDashboard: boolean): void => {
+      openPlayerSheet(null);
+      openQuickCreate(null);
+      setSidebarCreateOpen(false);
+      if (returnToDashboard) {
+        resetAppForTutorial();
+      }
+      if (hasStartedTimer) {
+        resumeDemo();
+      } else {
+        startDemoTimer();
+      }
+    },
+    [hasStartedTimer],
+  );
+
+  // Préparation de la vue (beforeEnter), recherche résiliente de la cible et écoute de l'action.
   useEffect(() => {
-    if (phase !== 'step' || !currentStep) return undefined;
+    if (!currentStep) return undefined;
 
     let cancelled = false;
     let advanced = false;
     let unsubscribe: (() => void) | null = null;
 
-    setShowSkip(false);
     setTargetEl(null);
     setSpot(null);
     setTargetMissing(false);
+    setInputCompleted(false);
+    setConfirmExit(false);
 
     const handleAdvance = (): void => {
       if (cancelled || advanced) return;
       advanced = true;
-      advanceFromStep(stepIndex);
+      goToStep(stepIndex + 1);
     };
 
-    const startStep = async (): Promise<void> => {
-      const hook = onStepEnterRef.current;
-      if (hook) {
+    const runStep = async (): Promise<void> => {
+      if (currentStep.beforeEnter) {
         try {
-          await hook(stepIndex);
+          await currentStep.beforeEnter();
         } catch {
-          /* erreur du hook ignorée pour ne pas bloquer le tutoriel */
+          /* erreur ignorée pour ne jamais bloquer le tutoriel */
         }
         if (cancelled) return;
       }
 
-      unsubscribe = onTourAction((actionName) => {
-        if (actionName === currentStep.requiredAction) {
-          handleAdvance();
-        }
-      });
+      if (currentStep.interactionMode === 'modal') {
+        return;
+      }
 
-      const el = await waitForElement(currentStep.selector, WAIT_TIMEOUT_MS);
+      if (currentStep.requiredAction) {
+        const expected = currentStep.requiredAction;
+        unsubscribe = onTourAction((actionName) => {
+          if (actionName !== expected || cancelled) return;
+          if (currentStep.interactionMode === 'input') {
+            // En mode saisie, on valide visuellement sans interrompre la frappe en cours.
+            setInputCompleted(true);
+          } else {
+            handleAdvance();
+          }
+        });
+      }
+
+      if (!currentStep.targetSelector) {
+        return;
+      }
+
+      const el = await waitForElement(currentStep.targetSelector, WAIT_TIMEOUT_MS);
       if (cancelled || advanced) return;
 
       if (!el) {
@@ -218,38 +318,44 @@ function DemoTourActive({ club, expiresAt, onStepEnter }: DemoTourActiveProps): 
         el.scrollIntoView({
           behavior: reduced ? 'auto' : 'smooth',
           block: 'center',
-          inline: 'center',
+          inline: 'nearest',
         });
       }
       setTargetEl(el);
       setSpot(measureSpotlight(el, viewport));
     };
 
-    void startStep();
-
-    const skipTimerId = window.setTimeout(() => {
-      if (!cancelled) setShowSkip(true);
-    }, SKIP_DELAY_MS);
+    void runStep();
 
     return () => {
       cancelled = true;
-      window.clearTimeout(skipTimerId);
       if (unsubscribe) unsubscribe();
     };
-  }, [phase, stepIndex, currentStep, advanceFromStep]);
+  }, [stepIndex, currentStep, goToStep]);
 
-  // Suivi du rectangle spotlight (ResizeObserver + scroll/resize + courte fenêtre de stabilisation).
+  // Suivi continu du rectangle spotlight (ResizeObserver + scroll/resize + ré-acquisition si remount).
   useEffect(() => {
-    if (phase !== 'step' || !targetEl) return undefined;
+    if (!currentStep || currentStep.interactionMode === 'modal') return undefined;
+    const selector = currentStep.targetSelector;
+    if (!selector) return undefined;
 
     let rafId = 0;
     let settleRafId = 0;
     let settleEnd = Date.now() + SETTLE_WINDOW_MS;
+    let activeEl: Element | null = targetEl;
 
     const update = (): void => {
+      if (!activeEl || !activeEl.isConnected) {
+        const refound = findRenderedElement(selector);
+        if (refound) {
+          activeEl = refound;
+          setTargetEl(refound);
+          setTargetMissing(false);
+        }
+      }
       const nextVp = readViewport();
       setVp(nextVp);
-      setSpot(measureSpotlight(targetEl, nextVp));
+      setSpot(activeEl ? measureSpotlight(activeEl, nextVp) : null);
     };
 
     const scheduleUpdate = (): void => {
@@ -274,7 +380,7 @@ function DemoTourActive({ club, expiresAt, onStepEnter }: DemoTourActiveProps): 
     const resizeObserver =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleUpdate) : null;
     if (resizeObserver) {
-      resizeObserver.observe(targetEl);
+      if (activeEl) resizeObserver.observe(activeEl);
       resizeObserver.observe(document.documentElement);
     }
 
@@ -289,18 +395,19 @@ function DemoTourActive({ club, expiresAt, onStepEnter }: DemoTourActiveProps): 
       window.removeEventListener('scroll', scheduleUpdate, { capture: true });
       window.removeEventListener('resize', scheduleUpdate);
     };
-  }, [phase, targetEl]);
+  }, [currentStep, targetEl]);
 
-  // Repositionnement automatique de la bulle dans le viewport.
+  // Repositionnement intelligent de l'ensemble (Mascotte + Carte) dans le viewport.
   useLayoutEffect(() => {
-    if (phase !== 'step') return undefined;
-    const node = bubbleRef.current;
+    if (!currentStep || currentStep.interactionMode === 'modal') return undefined;
+    const node = stageRef.current;
 
     const reposition = (): void => {
       const rect = node ? node.getBoundingClientRect() : null;
-      const bw = rect && rect.width > 0 ? rect.width : Math.min(340, vp.width - VIEWPORT_MARGIN * 2);
-      const bh = rect && rect.height > 0 ? rect.height : 190;
-      setBubblePos(computeBubblePosition(spot, bw, bh, vp));
+      const sw =
+        rect && rect.width > 0 ? rect.width : Math.min(480, vp.width - VIEWPORT_MARGIN * 2);
+      const sh = rect && rect.height > 0 ? rect.height : 240;
+      setPlacement(computeStagePlacement(spot, sw, sh, vp));
     };
 
     reposition();
@@ -309,52 +416,128 @@ function DemoTourActive({ club, expiresAt, onStepEnter }: DemoTourActiveProps): 
     const ro = new ResizeObserver(reposition);
     ro.observe(node);
     return () => ro.disconnect();
-  }, [phase, spot, vp, stepIndex, showSkip, targetMissing]);
+  }, [currentStep, spot, vp, stepIndex, targetMissing, inputCompleted, confirmExit]);
 
-  if (phase === 'done') {
-    const hasActiveTimer = expiresAt !== null;
-    const handleFinish = (): void => {
-      if (hasActiveTimer) {
-        resumeDemo();
-      } else {
-        startDemoTimer();
+  // Touche Échap pour proposer de quitter sans bloquer.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && currentStep && currentStep.interactionMode !== 'modal') {
+        setConfirmExit((prev) => !prev);
       }
     };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentStep]);
+
+  if (!currentStep) return <></>;
+
+  const chapterMeta = getChapterMeta(currentStep.chapter);
+
+  /* ===================== MODALE BIENVENUE & CONCLUSION ===================== */
+  if (currentStep.interactionMode === 'modal') {
+    const isWelcome = currentStep.modalKind === 'welcome';
 
     return (
       <div
-        className="demo-tour-done"
+        className="demo-tour-modal-backdrop"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="demo-tour-done-title"
+        aria-labelledby="demo-tour-modal-title"
       >
-        <div className="card demo-panel">
-          <DemoMascot club={club} size={64} />
-          <div className="eyebrow">
-            {club.clubName} · {club.mascotName}
+        <div className="demo-tour-modal-card">
+          <div className="demo-tour-modal-hero">
+            <MascotFigure club={club} variant="modal" height={206} />
           </div>
-          <h2 className="page-title" id="demo-tour-done-title">
-            Bravo, vous êtes prêt
-          </h2>
-          <p className="demo-text">
-            {hasActiveTimer
-              ? 'Vous avez revu les actions essentielles. Votre essai libre est toujours en cours : reprenez votre exploration sans perdre votre avancement.'
-              : 'Vous avez parcouru les 5 écrans clés. Lancez maintenant votre essai libre pour explorer les données démo à votre rythme.'}
-          </p>
-          <button type="button" className="btn primary" onClick={handleFinish}>
-            {hasActiveTimer ? 'Reprendre ma démo libre' : 'Lancer mes 15 minutes de démo libre'}
-          </button>
+
+          <div className="demo-tour-modal-body">
+            <div className="demo-tour-modal-kicker">
+              <span className="eyebrow">
+                {club.clubName} · {club.mascotName}
+              </span>
+              <span className="num demo-tour-progress">
+                {isWelcome ? `Visite · ${steps.length} étapes` : `${steps.length} / ${steps.length}`}
+              </span>
+            </div>
+
+            <h2 className="page-title demo-tour-modal-title" id="demo-tour-modal-title">
+              {currentStep.title}
+            </h2>
+
+            <p className="demo-tour-modal-desc">{currentStep.description}</p>
+
+            <ul className="demo-tour-chapter-chips" aria-label="Chapitres de la visite">
+              {TOUR_CHAPTERS.map((ch) => (
+                <li
+                  key={ch.id}
+                  className={`demo-tour-chapter-chip${!isWelcome ? ' done' : ''}`}
+                >
+                  <span className="demo-tour-chapter-num num">{ch.order}</span>
+                  <span>{ch.shortLabel}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="demo-tour-modal-actions">
+              {isWelcome ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => goToStep(1)}
+                  >
+                    Commencer la visite
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => handleFinishTour(false)}
+                  >
+                    Passer directement en démo libre
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => handleFinishTour(true)}
+                  >
+                    {hasStartedTimer
+                      ? 'Reprendre ma démo libre'
+                      : 'Lancer mes 15 minutes de démo libre'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => goToStep(stepIndex - 1)}
+                  >
+                    Revenir à l’étape précédente
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     );
   }
 
-  if (!currentStep) return <></>;
-
-  const bubbleStyle: CSSProperties = {
-    left: bubblePos.left,
-    top: bubblePos.top,
+  /* ===================== ÉTAPES GUIDÉES AVEC SPOTLIGHT + MASCOTTE ===================== */
+  const stageStyle: CSSProperties = {
+    left: placement.left,
+    top: placement.top,
   };
+
+  const chapterIndex = TOUR_CHAPTERS.findIndex((c) => c.id === currentStep.chapter);
+  const canPrev = stepIndex > 0;
+  const isClickStep = currentStep.interactionMode === 'click';
+  const isInputStep = currentStep.interactionMode === 'input';
+
+  const hintText = targetMissing
+    ? 'Élément en cours de chargement ou masqué sur cet écran. Vous pouvez passer cette étape librement.'
+    : isInputStep && inputCompleted && currentStep.inputDoneHint
+      ? currentStep.inputDoneHint
+      : currentStep.actionHint ?? '';
 
   return (
     <>
@@ -414,61 +597,176 @@ function DemoTourActive({ club, expiresAt, onStepEnter }: DemoTourActiveProps): 
       )}
 
       <div
-        ref={bubbleRef}
-        className="demo-tour-bubble"
-        style={bubbleStyle}
+        ref={stageRef}
+        key={currentStep.id}
+        className={`demo-tour-stage mascot-on-${placement.mascotSide}`}
+        style={stageStyle}
         role="dialog"
         aria-live="polite"
         aria-labelledby="demo-tour-step-title"
       >
-        <div className="demo-tour-head">
-          <DemoMascot club={club} size={44} />
-          <div className="demo-tour-meta">
-            <span className="eyebrow">{club.mascotName}</span>
-            <h2 className="demo-tour-title" id="demo-tour-step-title">
-              {currentStep.title}
-            </h2>
-          </div>
-          <span className="num demo-tour-progress">
-            {stepIndex + 1} / {steps.length}
-          </span>
+        <div className="demo-tour-mascot-slot" aria-hidden="true">
+          <MascotFigure
+            club={club}
+            variant="companion"
+            side={placement.mascotSide}
+            height={146}
+          />
         </div>
 
-        <p className="demo-tour-message">{currentStep.message}</p>
-
-        <p className="demo-tour-hint">
-          {targetMissing
-            ? 'Élément introuvable pour le moment. Patientez quelques instants pour passer cette étape.'
-            : currentStep.hint}
-        </p>
-
-        {showSkip ? (
-          <div className="demo-tour-footer">
-            <button
-              type="button"
-              className="demo-tour-skip"
-              onClick={() => advanceFromStep(stepIndex)}
-            >
-              Passer cette étape
-            </button>
+        <div className="demo-tour-bubble">
+          <div className="demo-tour-topbar">
+            <span className="eyebrow demo-tour-chapter-label">{chapterMeta.label}</span>
+            <div className="demo-tour-topbar-right">
+              <span className="num demo-tour-progress">
+                Étape {stepIndex + 1} / {steps.length}
+              </span>
+              <button
+                type="button"
+                className="demo-tour-close-btn"
+                onClick={() => setConfirmExit((v) => !v)}
+                aria-label="Quitter le tutoriel"
+                title="Quitter le tutoriel"
+              >
+                ×
+              </button>
+            </div>
           </div>
-        ) : null}
+
+          {/* Barre de progression par chapitres */}
+          <div
+            className="demo-tour-chapters-bar"
+            role="progressbar"
+            aria-valuemin={1}
+            aria-valuemax={steps.length}
+            aria-valuenow={stepIndex + 1}
+            aria-label={`Progression du tutoriel : étape ${stepIndex + 1} sur ${steps.length}`}
+          >
+            {TOUR_CHAPTERS.map((ch, idx) => {
+              const stateClass =
+                idx < chapterIndex ? 'done' : idx === chapterIndex ? 'active' : '';
+              return (
+                <span
+                  key={ch.id}
+                  className={`demo-tour-chapter-seg ${stateClass}`.trim()}
+                  title={ch.label}
+                />
+              );
+            })}
+          </div>
+
+          <h2 className="demo-tour-title" id="demo-tour-step-title">
+            {currentStep.title}
+          </h2>
+
+          <p className="demo-tour-message">{currentStep.description}</p>
+
+          {hintText ? (
+            <p
+              className={`demo-tour-hint${isInputStep && inputCompleted ? ' is-done' : ''}`}
+            >
+              {hintText}
+            </p>
+          ) : null}
+
+          {confirmExit ? (
+            <div className="demo-tour-exit-confirm">
+              <span>Quitter le guide et passer en démo libre ?</span>
+              <div className="demo-tour-exit-actions">
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  onClick={() => setConfirmExit(false)}
+                >
+                  Rester
+                </button>
+                <button
+                  type="button"
+                  className="btn sm primary"
+                  onClick={() => handleFinishTour(false)}
+                >
+                  Démo libre
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="demo-tour-footer">
+              <div className="demo-tour-footer-left">
+                {canPrev ? (
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => goToStep(stepIndex - 1)}
+                  >
+                    Précédent
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="demo-tour-link-btn"
+                  onClick={() => setConfirmExit(true)}
+                >
+                  Quitter le tuto
+                </button>
+              </div>
+
+              <div className="demo-tour-footer-right">
+                {isClickStep ? (
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => goToStep(stepIndex + 1)}
+                  >
+                    Passer l’étape
+                  </button>
+                ) : isInputStep ? (
+                  <>
+                    {!inputCompleted ? (
+                      <button
+                        type="button"
+                        className="demo-tour-link-btn"
+                        onClick={() => goToStep(stepIndex + 1)}
+                      >
+                        Passer l’étape
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={`btn sm ${inputCompleted ? 'primary' : 'ghost'}`}
+                      onClick={() => goToStep(stepIndex + 1)}
+                    >
+                      Suivant
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    onClick={() => goToStep(stepIndex + 1)}
+                  >
+                    Suivant
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );
 }
 
-export function DemoTour({ onStepEnter }: DemoTourProps): ReactElement | null {
+export function DemoTour(): ReactElement | null {
   const session = useDemoSession();
   if (!isDemoMode || !session.active || session.status !== 'tutorial' || !session.club) {
     return null;
   }
+  const hasStartedTimer = session.expiresAt !== null || session.pausedRemainingMs !== null;
   return (
     <DemoTourActive
-      key={session.club.slug}
+      key={`${session.club.slug}-${session.tutorialRunId}`}
       club={session.club}
-      expiresAt={session.expiresAt}
-      onStepEnter={onStepEnter}
+      hasStartedTimer={hasStartedTimer}
     />
   );
 }

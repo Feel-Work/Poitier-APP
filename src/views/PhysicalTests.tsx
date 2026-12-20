@@ -24,12 +24,12 @@ import {
   createTestCampaign,
   openPlayerSheet,
   scopedPlayers,
+  setTestsSubTab,
   upsertTestResult,
   useApp
 } from '../store'
 import type { LigneRugby, TestResult } from '../types'
 
-type SubTab = 'board' | 'compare' | 'entry' | 'player'
 type SortKey = 'bronco' | 'vift' | 'yoyo' | 's10' | 's40' | 'asym505' | 'broad'
 
 const meilleurSiOf = (testId: string): 'plus_bas' | 'plus_haut' =>
@@ -42,8 +42,8 @@ function avgOf(values: (number | null | undefined)[]): number | null {
 }
 
 export default function PhysicalTests() {
-  const { players, campaigns, testResults, teamScope } = useApp()
-  const [subTab, setSubTab] = useState<SubTab>('board')
+  const { players, campaigns, testResults, teamScope, testsSubTab: subTab } = useApp()
+  const setSubTab = setTestsSubTab
   const [campaignId, setCampaignId] = useState<string>(
     () => campaigns[campaigns.length - 1]?.id ?? campaigns[0]?.id ?? ''
   )
@@ -120,31 +120,33 @@ export default function PhysicalTests() {
           <h1 className="page-title">Tests physiques</h1>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn sm ghost"
-            onClick={() => {
-              emitTourAction('export_triggered')
-              exportTestsCsv(campResults, players, activeCampaign?.nom ?? 'campagne')
-            }}
-            disabled={!campResults.length}
-          >
-            <Icon name="download" size={14} />
-            CSV
-          </button>
-          <button
-            type="button"
-            className="btn sm ghost"
-            data-tour="export-action"
-            onClick={() => {
-              emitTourAction('export_triggered')
-              exportTestsPdf(campResults, players, activeCampaign?.nom ?? 'Campagne')
-            }}
-            disabled={!campResults.length}
-          >
-            <Icon name="file" size={14} />
-            PDF A4
-          </button>
+          <div className="row" data-tour="tests-export-group" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => {
+                emitTourAction('export_triggered')
+                exportTestsCsv(campResults, players, activeCampaign?.nom ?? 'campagne')
+              }}
+              disabled={!campResults.length}
+            >
+              <Icon name="download" size={14} />
+              CSV
+            </button>
+            <button
+              type="button"
+              className="btn sm ghost"
+              data-tour="export-action"
+              onClick={() => {
+                emitTourAction('export_triggered')
+                exportTestsPdf(campResults, players, activeCampaign?.nom ?? 'Campagne')
+              }}
+              disabled={!campResults.length}
+            >
+              <Icon name="file" size={14} />
+              PDF A4
+            </button>
+          </div>
           <button type="button" className="btn sm primary" onClick={() => setNewCampOpen(true)}>
             <Icon name="plus" size={15} />
             Nouvelle campagne
@@ -160,12 +162,14 @@ export default function PhysicalTests() {
             setSubTab(next)
             if (next === 'compare') {
               emitTourAction('tests_compare_opened')
+            } else if (next === 'entry') {
+              emitTourAction('tests_entry_opened')
             }
           }}
           options={[
             { value: 'board', label: 'Tableau', count: campResults.length },
             { value: 'compare', label: 'Comparaison', dataTour: 'tests-compare-seg' },
-            { value: 'entry', label: 'Saisir' },
+            { value: 'entry', label: 'Saisir', dataTour: 'tests-entry-seg' },
             { value: 'player', label: 'Par joueur' }
           ]}
         />
@@ -956,6 +960,7 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
       t505DroiteS: d505.trim() ? num(d505) : undefined,
       broadJumpCm: broad.trim() ? num(broad) : undefined
     })
+    emitTourAction('tests_entry_typed')
     setBroncoStr('')
     setVift('')
     setYoyoM('')
@@ -1001,7 +1006,7 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
       </div>
 
       <div className="form-grid cols-3">
-        <div className="card-elev stack" style={{ gap: 8 }}>
+        <div className="card-elev stack" style={{ gap: 8 }} data-tour="tests-entry-bronco">
           <strong>1. Bronco 1 200 m</strong>
           <div className="field">
             <label htmlFor="te-bronco">Temps (mm:ss ou sec.)</label>
@@ -1010,7 +1015,11 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
               className="input num"
               placeholder="5:18"
               value={broncoStr}
-              onChange={e => setBroncoStr(e.target.value)}
+              onChange={e => {
+                const next = e.target.value
+                setBroncoStr(next)
+                if (next.trim().length > 0) emitTourAction('tests_entry_typed')
+              }}
             />
           </div>
           <div className="small muted num">

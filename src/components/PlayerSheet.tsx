@@ -1,7 +1,6 @@
 // Fiche individuelle joueur — identité, drapeau null-safe, bio, stats réelles 2026-2027 (sans recalcul),
 // multi-équipes many-to-many, et sections Tests terrain / Blessures / Carton Bleu FFR / Charge.
 
-import { useState } from 'react'
 import { calcAge, fmtDateLong, fmtDateShort, nf, REATHLE_CRITERES, TEAM_SHORT } from '../constants'
 import { emitTourAction } from '../demo/tourEvents'
 import {
@@ -17,6 +16,7 @@ import { EQUIPES_SEED, PROTOCOLE_CARTON_BLEU, REFERENTIELS_CONDITIONNELS } from 
 import {
   goToMedical,
   openPlayerSheet,
+  setPlayerSheetTab,
   setTab as setAppTab,
   togglePlayerTeam,
   updatePlayerBaseStatus,
@@ -25,8 +25,6 @@ import {
 import type { StatutMedicalBase } from '../types'
 import LoadChart from './LoadChart'
 import { Avatar, DemoBadge, FlagIcon, Icon, Seg, Sheet, StatusPill } from './ui'
-
-type SheetTab = 'profil' | 'tests' | 'blessures' | 'cartons' | 'charge'
 
 export default function PlayerSheet({ playerId }: { playerId: string }) {
   const {
@@ -38,9 +36,10 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
     campaigns,
     srpe,
     wellness,
-    teamScope
+    teamScope,
+    playerSheetTab: tab
   } = useApp()
-  const [tab, setTab] = useState<SheetTab>('profil')
+  const setTab = setPlayerSheetTab
 
   const player = players.find(p => p.id === playerId)
   if (!player) return null
@@ -374,7 +373,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
       )}
 
       {tab === 'blessures' && (
-        <div className="stack">
+        <div className="stack" data-tour="player-sheet-medical-body">
           {allInj.length === 0 ? (
             <div className="empty-state">Aucune blessure enregistrée pour cet athlète.</div>
           ) : (
@@ -430,7 +429,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
       )}
 
       {tab === 'cartons' && (
-        <div className="stack">
+        <div className="stack" data-tour="player-sheet-medical-body">
           {allCb.length === 0 && allCards.length === 0 ? (
             <div className="empty-state">Aucun carton (Bleu FFR, Jaune ou Rouge) enregistré pour cet athlète.</div>
           ) : (

@@ -72,7 +72,7 @@ export default function Chat() {
 
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <div className="page-header">
+      <div className="page-header" data-tour="chat-overview">
         <div>
           <p className="eyebrow">Communication club · Stockage direct Supabase</p>
           <h1 className="page-title">Chat</h1>

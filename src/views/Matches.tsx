@@ -15,16 +15,14 @@ import { effectiveStatusOf } from '../lib/calc'
 import { fmtNull, fmtRang } from '../lib/format'
 import { exportLineupPdf } from '../lib/pdf'
 import { COMPETITION_F3, EQUIPES_SEED } from '../lib/seed'
-import { openPlayerSheet, saveMatchLineup, scopedPlayers, useApp } from '../store'
+import { openPlayerSheet, saveMatchLineup, scopedPlayers, setMatchesSubTab, useApp } from '../store'
 import type { Equipe, LineupSlot, MatchLineup, TeamId } from '../types'
-
-type SubTab = 'calendar' | 'standings' | 'lineup'
 
 const OVALE_SYNC_NOTICE = 'Calendrier détaillé et résultats à synchroniser via FFR / Oval-e'
 
 export default function Matches() {
-  const { teamScope } = useApp()
-  const [subTab, setSubTab] = useState<SubTab>('calendar')
+  const { teamScope, matchesSubTab: subTab } = useApp()
+  const setSubTab = setMatchesSubTab
   const [lineupTeam, setLineupTeam] = useState<TeamId>(teamScope === 'all' ? 'team-f3' : teamScope)
 
   useEffect(() => {
@@ -35,7 +33,7 @@ export default function Matches() {
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
+      <div className="page-header" data-tour="matches-header">
         <div>
           <p className="eyebrow">
             {teamScope === 'all' || teamScope === 'team-f3'

@@ -86,6 +86,9 @@ import type {
 
 export type MedicalSubTab = 'injuries' | 'cartons'
 export type RpeSubTab = 'donnees' | 'saisie' | 'wellness'
+export type PlayerSheetTab = 'profil' | 'tests' | 'blessures' | 'cartons' | 'charge'
+export type MatchesSubTab = 'calendar' | 'standings' | 'lineup'
+export type TestsSubTab = 'board' | 'compare' | 'entry' | 'player'
 
 export interface SrpePrefill {
   date: string
@@ -102,6 +105,10 @@ export interface AppState {
   squadStatutFilter: 'all' | StatutEffectif
   medicalSubTab: MedicalSubTab
   rpeSubTab: RpeSubTab
+  matchesSubTab: MatchesSubTab
+  testsSubTab: TestsSubTab
+  playerSheetTab: PlayerSheetTab
+  sidebarCreateOpen: boolean
   srpePrefill: SrpePrefill | null
   quickCreateMode: QuickCreateMode | null
   selectedPlayerId: string | null
@@ -167,6 +174,10 @@ let state: AppState = {
   squadStatutFilter: 'all',
   medicalSubTab: 'injuries',
   rpeSubTab: 'donnees',
+  matchesSubTab: 'calendar',
+  testsSubTab: 'board',
+  playerSheetTab: 'profil',
+  sidebarCreateOpen: false,
   srpePrefill: null,
   quickCreateMode: null,
   selectedPlayerId: null,
@@ -296,8 +307,70 @@ export function setMeteoOpen(meteoOpen: boolean) {
   setState({ meteoOpen })
 }
 
-export function openPlayerSheet(playerId: string | null) {
-  setState({ selectedPlayerId: playerId })
+export function openPlayerSheet(playerId: string | null, initialTab: PlayerSheetTab = 'profil') {
+  setState({ selectedPlayerId: playerId, playerSheetTab: initialTab })
+}
+
+export function setPlayerSheetTab(playerSheetTab: PlayerSheetTab) {
+  setState({ playerSheetTab })
+}
+
+export function setMatchesSubTab(matchesSubTab: MatchesSubTab) {
+  setState({ matchesSubTab })
+}
+
+export function setTestsSubTab(testsSubTab: TestsSubTab) {
+  setState({ testsSubTab })
+}
+
+export function setSidebarCreateOpen(sidebarCreateOpen: boolean) {
+  setState({ sidebarCreateOpen })
+}
+
+/** Réinitialise la navigation et ferme tous les drawers/modales pour (re)lancer le tutoriel sur le Tableau de bord. */
+export function resetAppForTutorial() {
+  try {
+    localStorage.setItem('spr.teamScope', 'all')
+  } catch {
+    /* ignore */
+  }
+  setState({
+    tab: 'dashboard',
+    teamScope: 'all',
+    squadStatutFilter: 'all',
+    selectedPlayerId: null,
+    playerSheetTab: 'profil',
+    quickCreateMode: null,
+    clubInfoOpen: false,
+    meteoOpen: false,
+    sidebarCreateOpen: false,
+    matchesSubTab: 'calendar',
+    testsSubTab: 'board'
+  })
+}
+
+/** Ouvre un joueur dans la fiche (privilégie un joueur avec blessure/commotion démo si aucun n'est ouvert). */
+export function ensureDemoPlayerOpen(initialTab?: PlayerSheetTab) {
+  if (state.selectedPlayerId) {
+    if (initialTab) setState({ playerSheetTab: initialTab })
+    return
+  }
+  const injuredId =
+    state.injuries.find(i => !i.closed && i.statut !== 'Clôturée')?.joueurId ??
+    state.concussions.find(c => !c.closed)?.joueurId ??
+    scopedPlayers(state.players, state.teamScope)[0]?.id ??
+    state.players[0]?.id ??
+    null
+  if (injuredId) {
+    setState({
+      selectedPlayerId: injuredId,
+      playerSheetTab: initialTab ?? 'profil'
+    })
+  }
+}
+
+export function getAppStateSnapshot(): AppState {
+  return state
 }
 
 export function scopedPlayers(players: Player[], scope: TeamScope): Player[] {

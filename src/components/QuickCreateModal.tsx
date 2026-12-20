@@ -8,6 +8,7 @@ import {
   todayIso,
   TYPES_SEANCE_SRPE
 } from '../constants'
+import { emitTourAction } from '../demo/tourEvents'
 import { EQUIPES_SEED } from '../lib/seed'
 import { uid } from '../lib/supabase'
 import {
@@ -117,13 +118,15 @@ export default function QuickCreateModal() {
         subtitle="RPE / Wellness, Séances, Tests physiques & Médical"
         onClose={close}
       >
-        <div className="qc-menu-list">
+        <div className="qc-menu-list" data-tour="quick-create-menu">
           {CREATE_MENU_OPTIONS.map(opt => (
             <button
               key={opt.id}
               type="button"
               className="qc-menu-item"
+              data-tour={opt.id === 'tests' ? 'nav-tests' : undefined}
               onClick={() => {
+                if (opt.id === 'tests') emitTourAction('nav_tests_clicked')
                 close()
                 opt.open()
               }}

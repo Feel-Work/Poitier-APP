@@ -15,6 +15,7 @@ interface StoredDemoSession {
   clubSlug: string;
   status: DemoStatus;
   expiresAt: number | null;
+  pausedRemainingMs?: number | null;
 }
 
 export interface DemoSessionState {
@@ -23,6 +24,10 @@ export interface DemoSessionState {
   status: DemoStatus;
   club: ClubDemoConfig | null;
   expiresAt: number | null;
+  /** Temps restant gelé lorsque le tutoriel est relancé pendant une démo libre. */
+  pausedRemainingMs: number | null;
+  /** Incrémenté à chaque (re)lancement du tutoriel pour repartir proprement à l'étape 1. */
+  tutorialRunId: number;
 }
 
 const STORAGE_KEY = 'spr_demo_session_v1';
@@ -32,7 +37,11 @@ const BYPASS_STATE: DemoSessionState = {
   status: 'demo_active',
   club: null,
   expiresAt: null,
+  pausedRemainingMs: null,
+  tutorialRunId: 0,
 };
+
+let runCounter = 1;
 
 /* ---------- Stockage isolé (point de branchement Supabase futur) ---------- */
 
@@ -52,7 +61,11 @@ function readStorage(): StoredDemoSession | null {
       return null;
     }
     const expiresAt = typeof o.expiresAt === 'number' ? o.expiresAt : null;
-    return { code: o.code, clubSlug: o.clubSlug, status: o.status, expiresAt };
+    const pausedRemainingMs =
+      typeof o.pausedRemainingMs === 'number' && o.pausedRemainingMs > 0
+        ? o.pausedRemainingMs
+        : null;
+    return { code: o.code, clubSlug: o.clubSlug, status: o.status, expiresAt, pausedRemainingMs };
   } catch {
     return null;
   }
@@ -98,6 +111,7 @@ function persist(s: DemoSessionState): void {
     clubSlug: s.club.slug,
     status: s.status,
     expiresAt: s.expiresAt,
+    pausedRemainingMs: s.pausedRemainingMs,
   });
 }
 
@@ -116,31 +130,92 @@ function computeInitialState(): DemoSessionState {
 
   // Un code d'URL valide, différent de la session stockée, démarre une nouvelle session.
   if (urlClub && !sameStoredCode) {
-    return { active: true, status: 'tutorial', club: urlClub, expiresAt: null };
+    return {
+      active: true,
+      status: 'tutorial',
+      club: urlClub,
+      expiresAt: null,
+      pausedRemainingMs: null,
+      tutorialRunId: runCounter,
+    };
   }
   if (stored && storedClub) {
     if (stored.status === 'expired') {
-      return { active: true, status: 'expired', club: storedClub, expiresAt: stored.expiresAt };
+      return {
+        active: true,
+        status: 'expired',
+        club: storedClub,
+        expiresAt: stored.expiresAt,
+        pausedRemainingMs: null,
+        tutorialRunId: runCounter,
+      };
     }
     if (stored.status === 'demo_active') {
       const end = stored.expiresAt;
       if (end === null || end <= Date.now()) {
-        return { active: true, status: 'expired', club: storedClub, expiresAt: end };
+        return {
+          active: true,
+          status: 'expired',
+          club: storedClub,
+          expiresAt: end,
+          pausedRemainingMs: null,
+          tutorialRunId: runCounter,
+        };
       }
-      return { active: true, status: 'demo_active', club: storedClub, expiresAt: end };
+      return {
+        active: true,
+        status: 'demo_active',
+        club: storedClub,
+        expiresAt: end,
+        pausedRemainingMs: null,
+        tutorialRunId: runCounter,
+      };
     }
     if (stored.status === 'tutorial') {
-      const end = stored.expiresAt;
-      if (end !== null && end <= Date.now()) {
-        return { active: true, status: 'expired', club: storedClub, expiresAt: end };
+      // Chronomètre strictement en pause pendant le tutoriel.
+      let paused = stored.pausedRemainingMs ?? null;
+      if (paused === null && stored.expiresAt !== null) {
+        const rem = stored.expiresAt - Date.now();
+        if (rem <= 0) {
+          return {
+            active: true,
+            status: 'expired',
+            club: storedClub,
+            expiresAt: stored.expiresAt,
+            pausedRemainingMs: null,
+            tutorialRunId: runCounter,
+          };
+        }
+        paused = rem;
       }
-      return { active: true, status: 'tutorial', club: storedClub, expiresAt: end };
+      return {
+        active: true,
+        status: 'tutorial',
+        club: storedClub,
+        expiresAt: null,
+        pausedRemainingMs: paused,
+        tutorialRunId: runCounter,
+      };
     }
     if (sameStoredCode && urlClub) {
-      return { active: true, status: 'tutorial', club: urlClub, expiresAt: null };
+      return {
+        active: true,
+        status: 'tutorial',
+        club: urlClub,
+        expiresAt: null,
+        pausedRemainingMs: null,
+        tutorialRunId: runCounter,
+      };
     }
   }
-  return { active: true, status: 'locked', club: null, expiresAt: null };
+  return {
+    active: true,
+    status: 'locked',
+    club: null,
+    expiresAt: null,
+    pausedRemainingMs: null,
+    tutorialRunId: runCounter,
+  };
 }
 
 let state: DemoSessionState = computeInitialState();
@@ -171,14 +246,39 @@ export function submitDemoCode(code: string): boolean {
   if (!isDemoMode) return true;
   const club = findClubByCode(code);
   if (!club) return false;
-  setState({ active: true, status: 'tutorial', club, expiresAt: null });
+  runCounter += 1;
+  setState({
+    active: true,
+    status: 'tutorial',
+    club,
+    expiresAt: null,
+    pausedRemainingMs: null,
+    tutorialRunId: runCounter,
+  });
   return true;
 }
 
-/** Démarre le chrono s'il n'existe pas encore ; sinon reprend sans réinitialiser `expiresAt`. */
+/** Démarre les 15 min de démo libre (ou reprend le temps gelé si le tuto a été relancé). */
 export function startDemoTimer(): void {
   if (!isDemoMode || !state.club) return;
   const now = Date.now();
+
+  if (state.pausedRemainingMs !== null) {
+    if (state.pausedRemainingMs <= 0) {
+      expireDemo();
+      return;
+    }
+    setState({
+      active: true,
+      status: 'demo_active',
+      club: state.club,
+      expiresAt: now + state.pausedRemainingMs,
+      pausedRemainingMs: null,
+      tutorialRunId: state.tutorialRunId,
+    });
+    return;
+  }
+
   if (state.expiresAt !== null) {
     if (state.expiresAt <= now) {
       expireDemo();
@@ -189,40 +289,60 @@ export function startDemoTimer(): void {
       status: 'demo_active',
       club: state.club,
       expiresAt: state.expiresAt,
+      pausedRemainingMs: null,
+      tutorialRunId: state.tutorialRunId,
     });
     return;
   }
+
   setState({
     active: true,
     status: 'demo_active',
     club: state.club,
     expiresAt: now + DEMO_DURATION_SECONDS * 1000,
+    pausedRemainingMs: null,
+    tutorialRunId: state.tutorialRunId,
   });
 }
 
-/** Reprend l'essai libre en conservant l'`expiresAt` existant. */
+/** Reprend l'essai libre en conservant le temps restant. */
 export function resumeDemo(): void {
   startDemoTimer();
 }
 
-/** Revient au tutoriel sans effacer ni réinitialiser un chrono déjà actif. */
+/** Relance le tutoriel depuis l'étape 1 en mettant en pause le chrono éventuel. */
 export function restartTutorial(): void {
   if (!isDemoMode || !state.club) return;
-  if (state.expiresAt !== null && state.expiresAt <= Date.now()) {
-    expireDemo();
-    return;
+  let paused = state.pausedRemainingMs;
+  if (state.expiresAt !== null) {
+    const remaining = state.expiresAt - Date.now();
+    if (remaining <= 0) {
+      expireDemo();
+      return;
+    }
+    paused = remaining;
   }
+  runCounter += 1;
   setState({
     active: true,
     status: 'tutorial',
     club: state.club,
-    expiresAt: state.expiresAt,
+    expiresAt: null,
+    pausedRemainingMs: paused,
+    tutorialRunId: runCounter,
   });
 }
 
 export function expireDemo(): void {
   if (!isDemoMode || !state.club || state.status === 'expired') return;
-  setState({ active: true, status: 'expired', club: state.club, expiresAt: state.expiresAt });
+  setState({
+    active: true,
+    status: 'expired',
+    club: state.club,
+    expiresAt: state.expiresAt,
+    pausedRemainingMs: null,
+    tutorialRunId: state.tutorialRunId,
+  });
 }
 
 /* ---------- Hooks ---------- */
@@ -232,7 +352,8 @@ export function useDemoSession(): DemoSessionState {
   const { active, status, expiresAt } = s;
 
   useEffect(() => {
-    if (!active || (status !== 'demo_active' && status !== 'tutorial') || expiresAt === null) {
+    // Le chronomètre ne s'écoule jamais pendant le tutoriel.
+    if (!active || status !== 'demo_active' || expiresAt === null) {
       return undefined;
     }
     const check = (): void => {
