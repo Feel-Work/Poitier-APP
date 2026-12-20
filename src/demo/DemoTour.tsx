@@ -10,7 +10,7 @@ import {
   type ReactElement,
 } from 'react';
 import { openPlayerSheet, openQuickCreate, resetAppForTutorial, setSidebarCreateOpen } from '../store';
-import { isDemoMode, type ClubDemoConfig } from './demoConfig';
+import { DEMO_DURATION_SECONDS, isDemoMode, type ClubDemoConfig } from './demoConfig';
 import { MascotFigure } from './DemoMascot';
 import { resumeDemo, startDemoTimer, useDemoSession } from './demoSession';
 import { findRenderedElement, onTourAction, waitForElement } from './tourEvents';
@@ -761,7 +761,10 @@ export function DemoTour(): ReactElement | null {
   if (!isDemoMode || !session.active || session.status !== 'tutorial' || !session.club) {
     return null;
   }
-  const hasStartedTimer = session.expiresAt !== null || session.pausedRemainingMs !== null;
+  const hasStartedTimer =
+    session.expiresAt !== null ||
+    (session.pausedRemainingMs !== null &&
+      session.pausedRemainingMs < DEMO_DURATION_SECONDS * 1000);
   return (
     <DemoTourActive
       key={`${session.club.slug}-${session.tutorialRunId}`}
