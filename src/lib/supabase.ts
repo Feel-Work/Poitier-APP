@@ -230,7 +230,7 @@ export function rowToInjury(r: Row): InjuryRecord {
     reathleEtapes: Array.isArray(r.reathle_etapes) ? (r.reathle_etapes as string[]) : [],
     suiviReathle: Array.isArray(r.suivi_reathle) ? (r.suivi_reathle as RehabLogEntry[]) : [],
     isDemo: Boolean(r.is_demo),
-    badge: r.is_demo ? 'DONNÉE DÉMO' : undefined,
+    badge: r.is_demo ? 'DONNÉES DÉMO' : undefined,
     closed: Boolean(r.closed)
   }
 }
@@ -276,7 +276,7 @@ export function rowToConcussion(r: Row): ConcussionRecord {
     referentMedical: String(r.referent_medical || 'Dr Alain Verneau'),
     note: String(r.note || ''),
     isDemo: Boolean(r.is_demo),
-    badge: r.is_demo ? 'SIMULATION DÉMO' : undefined,
+    badge: r.is_demo ? 'DONNÉES DÉMO' : undefined,
     closed: Boolean(r.closed)
   }
 }
@@ -323,7 +323,7 @@ export function rowToTestResult(r: Row): TestResult {
     date: String(r.date),
     mesures: (r.mesures as TestResult['mesures']) ?? {},
     isDemo: Boolean(r.is_demo),
-    badge: r.is_demo ? 'DONNÉE DÉMO' : undefined
+    badge: r.is_demo ? 'DONNÉES DÉMO' : undefined
   }
 }
 

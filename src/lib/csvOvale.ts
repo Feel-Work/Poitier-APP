@@ -268,7 +268,7 @@ export function exportTestsCsv(results: TestResult[], players: Player[], campaig
       r.mesures.test505?.droiteS ?? '',
       r.mesures.test505?.asymetriePct ?? '',
       r.mesures.broadJump?.distanceCm ?? '',
-      r.isDemo ? 'DONNÉE DÉMO' : 'Terrain'
+      r.isDemo ? 'DONNÉES DÉMO' : 'Terrain'
     ]
   })
   downloadCsv(`spr-tests-terrain-${campaignName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`, headers, rows)

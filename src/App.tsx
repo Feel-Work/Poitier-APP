@@ -78,6 +78,11 @@ export default function App() {
   const { meteo, loading: meteoLoading, refresh: refreshMeteo } = usePoitiersMeteo()
   const createOpen = s.sidebarCreateOpen
   const demoClubSlug = demoSession.club?.slug
+  const isTourActive = isDemoMode && demoSession.active && demoSession.status === 'tutorial'
+
+  useEffect(() => {
+    if (isTourActive && mini) setMini(false)
+  }, [isTourActive, mini])
 
   const handleTourStepEnter = useCallback(
     async (stepId: string) => {
@@ -102,7 +107,6 @@ export default function App() {
             setTab('squad')
             setSquadAddModal('manual', getDemoRecruitPrefill(demoClubSlug))
             await nextFrame()
-            await nextFrame()
             return
           }
           case 'dashboard-pilotage': {
@@ -110,14 +114,12 @@ export default function App() {
             setTeamScope('all')
             setTab('dashboard')
             await nextFrame()
-            await nextFrame()
             return
           }
           case 'medical-hub': {
             resetOverlays()
             setTeamScope('all')
             goToMedical('injuries')
-            await nextFrame()
             await nextFrame()
             return
           }
@@ -130,7 +132,6 @@ export default function App() {
             setRpeAnalysisFocus(focusId, 'joueur')
             goToRpe('donnees')
             await nextFrame()
-            await nextFrame()
             return
           }
           case 'rpe-heatmap-risk': {
@@ -138,14 +139,12 @@ export default function App() {
             setTeamScope('all')
             goToRpe('donnees')
             await nextFrame()
-            await nextFrame()
             return
           }
           case 'seances-planning': {
             resetOverlays()
             setTeamScope('all')
             setTab('seances')
-            await nextFrame()
             await nextFrame()
             return
           }
@@ -155,7 +154,6 @@ export default function App() {
             setTestsSubTab('entry')
             setTab('tests')
             await nextFrame()
-            await nextFrame()
             return
           }
           case 'tests-compare': {
@@ -163,7 +161,6 @@ export default function App() {
             setTeamScope('all')
             setTestsSubTab('compare')
             setTab('tests')
-            await nextFrame()
             await nextFrame()
             return
           }
@@ -173,14 +170,12 @@ export default function App() {
             setMatchesSubTab('lineup')
             setTab('matches')
             await nextFrame()
-            await nextFrame()
             return
           }
           case 'chat-hub': {
             resetOverlays()
             setTeamScope('all')
             setTab('chat')
-            await nextFrame()
             await nextFrame()
             return
           }

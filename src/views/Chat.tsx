@@ -288,7 +288,7 @@ function ChatThread({
   onOpenMembers: () => void
 }) {
   const [draft, setDraft] = useState('')
-  const endRef = useRef<HTMLDivElement>(null)
+  const feedRef = useRef<HTMLDivElement>(null)
 
   const timeline = useMemo<TimelineItem[]>(() => {
     return [
@@ -298,7 +298,9 @@ function ChatThread({
   }, [messages, polls])
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+    const feed = feedRef.current
+    if (!feed) return
+    feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' })
   }, [channel.id, timeline.length])
 
   const memberCount = channel.memberPlayerIds.length + channel.memberStaffNames.length
@@ -343,7 +345,7 @@ function ChatThread({
         </button>
       </div>
 
-      <div className="chat-feed">
+      <div className="chat-feed" ref={feedRef}>
         {timeline.length === 0 ? (
           <div className="empty-state" style={{ margin: 'auto 0' }}>
             Aucun message dans « {channel.nom} ». Lancez la discussion ou créez un sondage !
@@ -409,7 +411,6 @@ function ChatThread({
             )
           })
         )}
-        <div ref={endRef} />
       </div>
 
       <div className="chat-composer">

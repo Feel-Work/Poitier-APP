@@ -37,7 +37,8 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
     srpe,
     wellness,
     teamScope,
-    playerSheetTab: tab
+    playerSheetTab: tab,
+    tourLockedTab
   } = useApp()
   const setTab = setPlayerSheetTab
 
@@ -295,7 +296,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
                   <div className="row-between">
                     <strong>{campById.get(r.campagneId) ?? r.campagneId}</strong>
                     <div className="row">
-                      {r.isDemo && <DemoBadge label={r.badge || 'DONNÉE DÉMO'} />}
+                      {r.isDemo && <DemoBadge label="DONNÉES DÉMO" />}
                       <span className="small muted num">{r.date}</span>
                     </div>
                   </div>
@@ -361,6 +362,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
             <button
               type="button"
               className="btn sm ghost"
+              data-tour-locked={tourLockedTab && tourLockedTab !== 'tests' ? 'Disponible en démo libre' : undefined}
               onClick={() => {
                 openPlayerSheet(null)
                 setAppTab('tests')
@@ -385,7 +387,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
                     {i.cote ? ` (${i.cote})` : ''} — {i.type}
                   </strong>
                   <div className="row">
-                    {i.isDemo && <DemoBadge label={i.badge || 'DONNÉE DÉMO'} />}
+                    {i.isDemo && <DemoBadge label="DONNÉES DÉMO" />}
                     <span
                       className={`pill ${
                         i.statut === 'Indisponible'
@@ -417,6 +419,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
             <button
               type="button"
               className="btn sm ghost"
+              data-tour-locked={tourLockedTab && tourLockedTab !== 'medical' ? 'Disponible en démo libre' : undefined}
               onClick={() => {
                 openPlayerSheet(null)
                 goToMedical('injuries')
@@ -455,7 +458,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
                         )
                       </strong>
                       <div className="row">
-                        {c.isDemo && <DemoBadge label={c.badge || 'SIMULATION DÉMO'} />}
+                        {c.isDemo && <DemoBadge label="DONNÉES DÉMO" />}
                         <span className={`pill ${c.closed ? 'ok' : 'blue'}`}>
                           {c.closed ? 'Validé FFR — Apte' : 'Indisponible — Carton Bleu'}
                         </span>
@@ -514,7 +517,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
                       {card.couleur === 'rouge' ? 'Carton Rouge' : 'Carton Jaune'} · vs {card.adversaire}
                     </strong>
                     <div className="row">
-                      {card.isDemo && <DemoBadge label="DONNÉE DÉMO" />}
+                      {card.isDemo && <DemoBadge label="DONNÉES DÉMO" />}
                       <span className={`pill ${card.couleur === 'rouge' ? 'bad' : 'warn'}`}>
                         {card.statut}
                       </span>
@@ -539,6 +542,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
             <button
               type="button"
               className="btn sm ghost"
+              data-tour-locked={tourLockedTab && tourLockedTab !== 'medical' ? 'Disponible en démo libre' : undefined}
               onClick={() => {
                 openPlayerSheet(null)
                 goToMedical('cartons')
@@ -554,7 +558,7 @@ export default function PlayerSheet({ playerId }: { playerId: string }) {
         <div className="stack">
           {load.isDemo && (
             <div className="row">
-              <DemoBadge label="DONNÉE DÉMO" />
+              <DemoBadge label="DONNÉES DÉMO" />
               <span className="small muted">Série de démonstration préchargée.</span>
             </div>
           )}

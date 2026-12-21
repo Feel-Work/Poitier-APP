@@ -2,7 +2,7 @@
 // Bronco 1 200 m, 30-15 IFT, Yo-Yo IR1, Sprints 10/20/40 m, Test 505 G/D, Broad Jump.
 // Vues : Tableau / Comparaison (Août vs Décembre) / Saisir / Par joueur + barèmes Avants vs Trois-quarts & H/F.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Avatar, DemoBadge, DemoWarningBanner, Fold, Icon, Seg, Sheet } from '../components/ui'
 import { fmtDateShort, nf, TEAM_SHORT, todayIso } from '../constants'
 import { isDemoMode } from '../demo/demoConfig'
@@ -844,7 +844,9 @@ function CampaignComparisonView({
                     'cm',
                     0
                   )
+                  const momA = a?.mesures.sprints?.sprintMomentum10mKgMs
                   const momB = b?.mesures.sprints?.sprintMomentum10mKgMs
+                  const dMom = compareMetric(momA, momB, 'plus_haut', '', 1)
 
                   return (
                     <tr
@@ -895,7 +897,16 @@ function CampaignComparisonView({
                       </td>
                       <td className="td-num small">
                         {momB !== null && momB !== undefined ? (
-                          <strong>{nf(momB, 1)} kg·m/s</strong>
+                          <>
+                            <div>
+                              <strong>{nf(momB, 1)} kg·m/s</strong>
+                            </div>
+                            {dMom && (
+                              <span className={`pill ${dMom.tone}`} style={{ fontSize: 10.5 }}>
+                                {dMom.label.trim()}
+                              </span>
+                            )}
+                          </>
                         ) : (
                           <span className="muted">—</span>
                         )}
@@ -939,10 +950,24 @@ function CampaignComparisonView({
 }
 
 function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campaignDate: string }) {
-  const { players, teamScope } = useApp()
-  const pool = scopedPlayers(players, teamScope).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
+  const { players, teamScope, demoCreatedPlayerId } = useApp()
+  const pool = useMemo(
+    () => scopedPlayers(players, teamScope).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')),
+    [players, teamScope]
+  )
 
-  const [joueurId, setJoueurId] = useState(pool[0]?.id ?? '')
+  const [joueurId, setJoueurId] = useState<string>(() => {
+    if (demoCreatedPlayerId && pool.some(p => p.id === demoCreatedPlayerId)) {
+      return demoCreatedPlayerId
+    }
+    return pool[0]?.id ?? ''
+  })
+
+  useEffect(() => {
+    if (demoCreatedPlayerId && pool.some(p => p.id === demoCreatedPlayerId)) {
+      setJoueurId(demoCreatedPlayerId)
+    }
+  }, [demoCreatedPlayerId, pool])
   const [date, setDate] = useState(campaignDate || todayIso())
   const [broncoStr, setBroncoStr] = useState('')
   const [vift, setVift] = useState('')

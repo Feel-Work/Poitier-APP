@@ -129,6 +129,9 @@ export interface AppState {
   demoAddPlayerPrefill: DemoPlayerPrefill | null
   demoCreatedPlayerId: string | null
   demoCreatedPlayerName: string | null
+  tourLockedTab: TabId | null
+  lastCreatedSessionId: string | null
+  lastCreatedSessionAt: number
   matchesSubTab: MatchesSubTab
   testsSubTab: TestsSubTab
   playerSheetTab: PlayerSheetTab
@@ -204,6 +207,9 @@ let state: AppState = {
   demoAddPlayerPrefill: null,
   demoCreatedPlayerId: null,
   demoCreatedPlayerName: null,
+  tourLockedTab: null,
+  lastCreatedSessionId: null,
+  lastCreatedSessionAt: 0,
   matchesSubTab: 'calendar',
   testsSubTab: 'board',
   playerSheetTab: 'profil',
@@ -281,6 +287,9 @@ let tourTransitionDepth = 0
 /** Verrouille la navigation sur un onglet donné pendant une étape du tour guidé (null = libre). */
 export function setTourRouteLock(tab: TabId | null) {
   tourRouteLock = tab
+  if (state.tourLockedTab !== tab) {
+    setState({ tourLockedTab: tab })
+  }
 }
 
 /** Exécute une transition programmatique du tour guidé en contournant temporairement le verrou. */
@@ -431,6 +440,8 @@ export function resetAppForTutorial() {
     rpeChartLevel: 'equipe',
     rpeFocusPlayerId: null,
     srpePrefill: null,
+    lastCreatedSessionId: null,
+    lastCreatedSessionAt: 0,
     matchesSubTab: 'calendar',
     testsSubTab: 'board'
   })
@@ -928,7 +939,12 @@ export function saveTrainingSession(
   const next = existing
     ? state.trainingSessions.map(s => (s.id === existing.id ? sess : s))
     : [sess, ...state.trainingSessions]
-  setState({ trainingSessions: next })
+  setState({
+    trainingSessions: next,
+    ...(existing
+      ? {}
+      : { lastCreatedSessionId: sess.id, lastCreatedSessionAt: Date.now() })
+  })
   enqueueSupabase(
     { table: 'spr_training_sessions', action: 'upsert', payload: [trainingSessionToRow(sess)] },
     m => toast(m, 'bad')
@@ -958,7 +974,10 @@ export function toggleTrainingSessionStatus(id: string) {
 }
 
 export function deleteTrainingSession(id: string) {
-  setState({ trainingSessions: state.trainingSessions.filter(s => s.id !== id) })
+  setState({
+    trainingSessions: state.trainingSessions.filter(s => s.id !== id),
+    ...(state.lastCreatedSessionId === id ? { lastCreatedSessionId: null } : {})
+  })
   enqueueSupabase({ table: 'spr_training_sessions', action: 'delete', match: { id } }, m => toast(m, 'bad'))
   toast('Séance supprimée.', 'info')
 }

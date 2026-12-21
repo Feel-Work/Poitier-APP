@@ -139,16 +139,25 @@ export function RpePage() {
 
 /** Page dédiée « + Créer → Séances » : planification & suivi des séances rugby terrain. */
 export function SeancesPage() {
-  const { trainingSessions, teamScope } = useApp()
+  const { trainingSessions, teamScope, lastCreatedSessionId, lastCreatedSessionAt, tourLockedTab } =
+    useApp()
 
   const scopedSessions = useMemo(
     () =>
       trainingSessions
         .filter(s => teamScope === 'all' || s.equipeIds.includes(teamScope))
-        .sort((a, b) => b.date.localeCompare(a.date)),
-    [trainingSessions, teamScope]
+        .sort((a, b) => {
+          if (lastCreatedSessionId) {
+            if (a.id === lastCreatedSessionId) return -1
+            if (b.id === lastCreatedSessionId) return 1
+          }
+          if (a.isDemo !== b.isDemo) return a.isDemo ? 1 : -1
+          return b.date.localeCompare(a.date)
+        }),
+    [trainingSessions, teamScope, lastCreatedSessionId]
   )
   const hasDemoSessions = scopedSessions.some(s => s.isDemo)
+  const rpeNavigationLocked = tourLockedTab !== null && tourLockedTab !== 'rpe'
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -174,6 +183,9 @@ export function SeancesPage() {
         <SessionsPanel
           sessions={scopedSessions}
           hideTopCreate
+          highlightedSessionId={lastCreatedSessionId}
+          highlightedAt={lastCreatedSessionAt}
+          rpeNavigationLocked={rpeNavigationLocked}
           onLogRpeFromSession={sess => {
             goToRpe('saisie', {
               date: sess.date,
@@ -373,9 +385,10 @@ function RpeCollectifOverview({
           .filter(e => e.joueurId === p.id && e.date >= periodSince && rpeOk(e))
           .map(e => e.rpe)
         const rpeAvg = rs.length ? mean(rs) : null
+        const rpeCount = rs.length
         const zone = acwrZone(snap.acwr)
         const hooper = latestHooperByPlayer.get(p.id) ?? null
-        return { p, snap, zone, rpeAvg, hooper }
+        return { p, snap, zone, rpeAvg, rpeCount, hooper }
       })
       .sort((a, b) => (b.snap.acwr ?? -1) - (a.snap.acwr ?? -1))
   }, [trackedPlayers, effectiveWindow, today, periodSince, zero, latestHooperByPlayer])
@@ -386,12 +399,18 @@ function RpeCollectifOverview({
     [allSnaps, zoneFilter]
   )
 
-  const periodRpeAll = useMemo(() => {
-    const ids = new Set(trackedPlayers.map(p => p.id))
-    return effectiveWindow
-      .filter(e => e.date >= periodSince && ids.has(e.joueurId) && rpeOk(e))
-      .map(e => e.rpe)
-  }, [effectiveWindow, periodSince, trackedPlayers, zero])
+  // Liste RPE par joueur triée par RPE décroissant + moyenne exactement cohérente avec la liste dépliée
+  const rpeRanked = useMemo(
+    () =>
+      allSnaps
+        .filter((x): x is typeof x & { rpeAvg: number } => x.rpeAvg !== null)
+        .sort((a, b) => b.rpeAvg - a.rpeAvg || a.p.nom.localeCompare(b.p.nom, 'fr')),
+    [allSnaps]
+  )
+
+  const rpeMeanSquad = rpeRanked.length ? mean(rpeRanked.map(x => x.rpeAvg)) : null
+  const rpeMaxVal = rpeRanked.length ? rpeRanked[0].rpeAvg : null
+  const rpeMinVal = rpeRanked.length ? rpeRanked[rpeRanked.length - 1].rpeAvg : null
 
   const countZone = (z: AcwrZone) => allSnaps.filter(x => x.zone === z).length
 
@@ -453,23 +472,31 @@ function RpeCollectifOverview({
     {
       id: 'rpe',
       k: 'RPE moyen',
-      val: periodRpeAll.length ? fmtDec(mean(periodRpeAll), 1) : '—',
+      val: rpeMeanSquad !== null ? fmtDec(rpeMeanSquad, 1) : '—',
       s: `${period} jours`,
       desc: (
         <p style={{ margin: 0 }}>
-          Moyenne des notes Borg CR-10 {zero ? '(jours sans saisie comptés à 0)' : '(hors repos)'}{' '}
-          sur les {period} derniers jours. Classé du plus élevé au plus bas.
+          {rpeMeanSquad !== null && rpeMinVal !== null && rpeMaxVal !== null ? (
+            <>
+              Moyenne de <strong>{fmtDec(rpeMeanSquad, 1)} /10</strong> sur{' '}
+              <strong>{rpeRanked.length}</strong> joueur{rpeRanked.length > 1 ? 's' : ''} (étendue{' '}
+              {fmtDec(rpeMinVal, 1)} à {fmtDec(rpeMaxVal, 1)}) sur {period} jours
+              {zero ? ' (jours sans saisie à 0)' : ''}. Trié par RPE décroissant.
+            </>
+          ) : (
+            <>
+              Moyenne des notes Borg CR-10 sur les {period} derniers jours. Trié par RPE
+              décroissant.
+            </>
+          )}
         </p>
       ),
-      rows: allSnaps
-        .filter(x => x.rpeAvg !== null)
-        .sort((a, b) => (b.rpeAvg ?? 0) - (a.rpeAvg ?? 0))
-        .map(({ p, rpeAvg }) => ({
-          player: p,
-          sub: p.poste,
-          val: fmtDec(rpeAvg, 1),
-          color: rpeColorVar(rpeAvg ?? 0)
-        }))
+      rows: rpeRanked.map(({ p, rpeAvg, rpeCount }) => ({
+        player: p,
+        sub: `${p.poste} · ${rpeCount} séance${rpeCount > 1 ? 's' : ''}`,
+        val: `${fmtDec(rpeAvg, 1)} /10`,
+        color: rpeColorVar(rpeAvg)
+      }))
     },
     makeZoneTile('ok'),
     makeZoneTile('warn'),
@@ -1173,14 +1200,39 @@ function RpeCollectifOverview({
 function SessionsPanel({
   sessions,
   hideTopCreate = false,
+  highlightedSessionId = null,
+  highlightedAt = 0,
+  rpeNavigationLocked = false,
   onLogRpeFromSession
 }: {
   sessions: TrainingSession[]
   hideTopCreate?: boolean
+  highlightedSessionId?: string | null
+  highlightedAt?: number
+  rpeNavigationLocked?: boolean
   onLogRpeFromSession: (s: TrainingSession) => void
 }) {
   const [statusFilter, setStatusFilter] = useState<'all' | 'Planifiée' | 'Réalisée'>('all')
   const [typeFilter, setTypeFilter] = useState<'all' | TypeSeanceSrpe>('all')
+  const [flashId, setFlashId] = useState<string | null>(null)
+  const highlightedCardRef = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!highlightedSessionId || !highlightedAt) return
+    setStatusFilter('all')
+    setTypeFilter('all')
+    setFlashId(highlightedSessionId)
+    const raf = window.requestAnimationFrame(() => {
+      highlightedCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    })
+    const timer = window.setTimeout(() => {
+      setFlashId(cur => (cur === highlightedSessionId ? null : cur))
+    }, 3200)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+    }
+  }, [highlightedSessionId, highlightedAt])
 
   const filtered = sessions.filter(s => {
     if (statusFilter !== 'all' && s.statut !== statusFilter) return false
@@ -1234,12 +1286,21 @@ function SessionsPanel({
         </div>
       ) : (
         <div className="stack" style={{ gap: 14 }}>
-          {filtered.map(sess => (
-            <article key={sess.id} className="card" style={{ gap: 12 }}>
+          {filtered.map(sess => {
+            const isRecent = sess.id === highlightedSessionId
+            const isFlashing = sess.id === flashId
+            return (
+            <article
+              key={sess.id}
+              ref={isRecent ? highlightedCardRef : undefined}
+              className={`card${isFlashing ? ' session-created-flash' : ''}`}
+              style={{ gap: 12 }}
+            >
               <div className="row-between">
                 <div>
                   <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <h3 className="card-title">{sess.titre}</h3>
+                    {isRecent && <span className="pill ok">Nouvelle</span>}
                   </div>
                   <div className="small muted num">
                     {fmtDateShort(sess.date)} à {sess.heure.replace(':', 'h')} · {sess.terrain} ·{' '}
@@ -1302,6 +1363,7 @@ function SessionsPanel({
                 <button
                   type="button"
                   className="btn sm"
+                  data-tour-locked={rpeNavigationLocked ? 'Disponible en démo libre' : undefined}
                   onClick={() => onLogRpeFromSession(sess)}
                 >
                   <Icon name="activity" size={14} />
@@ -1317,7 +1379,8 @@ function SessionsPanel({
                 </button>
               </div>
             </article>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

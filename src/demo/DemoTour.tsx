@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -28,7 +27,12 @@ import type { TabId } from '../types';
 import { DEMO_DURATION_SECONDS, isDemoMode, type ClubDemoConfig } from './demoConfig';
 import { DemoMascot } from './DemoMascot';
 import { resumeDemo, startDemoTimer, useDemoSession } from './demoSession';
-import { findRenderedElement, onTourAction, waitForElement } from './tourEvents';
+import {
+  emitCloseOverlays,
+  findRenderedElement,
+  onTourAction,
+  waitForElement,
+} from './tourEvents';
 import {
   getChapterMeta,
   getConclusionCopy,
@@ -41,10 +45,11 @@ import './demo-tour.css';
 
 const WAIT_TIMEOUT_MS = 3_500;
 const SPOTLIGHT_PAD = 8;
-const VIEWPORT_MARGIN = 12;
-const STAGE_GAP = 16;
-const SETTLE_WINDOW_MS = 650;
+const SETTLE_WINDOW_MS = 450;
 const FOCUS_PULSE_CLASS = 'demo-tour-action-pulse';
+const DESKTOP_SIDEBAR_BREAKPOINT = 960;
+const LOCKED_INTERACTIVE_SELECTOR =
+  'button, a, [role="button"], .tap, .li, .pcard, .dispo-tile';
 
 export interface DemoTourProps {
   /** Hook optionnel routé par `step.id` avant l'affichage de chaque étape. */
@@ -60,14 +65,24 @@ interface SpotlightRect {
   height: number;
 }
 
+interface ActiveSpotState {
+  stepId: string;
+  rect: SpotlightRect;
+  isSheet: boolean;
+  instant: boolean;
+}
+
 interface ViewportSize {
   width: number;
   height: number;
 }
 
-interface StagePlacement {
-  left: number;
-  top: number;
+interface LockedTipState {
+  text: string;
+  x: number;
+  y: number;
+  placement: 'above' | 'below';
+  pulseKey: number;
 }
 
 function readViewport(): ViewportSize {
@@ -99,7 +114,11 @@ function findOpenSheetPanel(): Element | null {
   return null;
 }
 
-function measureSpotlight(el: Element, vp: ViewportSize, isSheetPanel = false): SpotlightRect | null {
+function measureSpotlight(
+  el: Element,
+  vp: ViewportSize,
+  isSheetPanel = false,
+): SpotlightRect | null {
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return null;
   const pad = isSheetPanel ? 0 : SPOTLIGHT_PAD;
@@ -114,114 +133,33 @@ function measureSpotlight(el: Element, vp: ViewportSize, isSheetPanel = false): 
   return { left, top, right, bottom, width, height };
 }
 
-function rectOverlapArea(
-  left: number,
-  top: number,
-  width: number,
-  height: number,
-  spot: SpotlightRect,
-): number {
-  const ox = Math.max(0, Math.min(left + width, spot.right) - Math.max(left, spot.left));
-  const oy = Math.max(0, Math.min(top + height, spot.bottom) - Math.max(top, spot.top));
-  return ox * oy;
-}
+function findLockedControl(target: Element | null): HTMLElement | null {
+  if (!target) return null;
+  if (target.closest('.demo-tour-stage, .demo-tour-modal-backdrop')) return null;
 
-function computeStagePlacement(
-  spot: SpotlightRect | null,
-  stageW: number,
-  stageH: number,
-  vp: ViewportSize,
-  preferSide = false,
-): StagePlacement {
-  const maxLeft = Math.max(VIEWPORT_MARGIN, vp.width - stageW - VIEWPORT_MARGIN);
-  const maxTop = Math.max(VIEWPORT_MARGIN, vp.height - stageH - VIEWPORT_MARGIN);
+  const explicit = target.closest('[data-tour-locked]');
+  if (explicit instanceof HTMLElement) return explicit;
 
-  const clampLeft = (x: number): number => Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, x));
-  const clampTop = (y: number): number => Math.min(maxTop, Math.max(VIEWPORT_MARGIN, y));
-
-  if (!spot) {
-    return {
-      left: clampLeft((vp.width - stageW) / 2),
-      top: clampTop((vp.height - stageH) / 2),
-    };
-  }
-
-  const spaceBelow = vp.height - spot.bottom - STAGE_GAP - VIEWPORT_MARGIN;
-  const spaceAbove = spot.top - STAGE_GAP - VIEWPORT_MARGIN;
-  const spaceRight = vp.width - spot.right - STAGE_GAP - VIEWPORT_MARGIN;
-  const spaceLeft = spot.left - STAGE_GAP - VIEWPORT_MARGIN;
-
-  const isTallSideTarget =
-    preferSide || (spot.height > vp.height * 0.48 && spot.width < vp.width * 0.68);
-  const isRightAnchored = spot.left > vp.width * 0.35 && spaceLeft >= spaceRight;
-
-  const tryLeft = (): StagePlacement | null => {
-    if (spaceLeft < stageW) return null;
-    const idealTop = isTallSideTarget
-      ? clampTop(Math.max(VIEWPORT_MARGIN + 24, vp.height * 0.22))
-      : clampTop(spot.top + spot.height / 2 - stageH / 2);
-    return { left: clampLeft(spot.left - stageW - STAGE_GAP), top: idealTop };
-  };
-
-  const tryRight = (): StagePlacement | null => {
-    if (spaceRight < stageW) return null;
-    const idealTop = isTallSideTarget
-      ? clampTop(Math.max(VIEWPORT_MARGIN + 24, vp.height * 0.22))
-      : clampTop(spot.top + spot.height / 2 - stageH / 2);
-    return { left: clampLeft(spot.right + STAGE_GAP), top: idealTop };
-  };
-
-  const tryBelow = (): StagePlacement | null => {
-    if (spaceBelow < stageH) return null;
-    return {
-      left: clampLeft(spot.left + spot.width / 2 - stageW / 2),
-      top: clampTop(spot.bottom + STAGE_GAP),
-    };
-  };
-
-  const tryAbove = (): StagePlacement | null => {
-    if (spaceAbove < stageH) return null;
-    return {
-      left: clampLeft(spot.left + spot.width / 2 - stageW / 2),
-      top: clampTop(spot.top - stageH - STAGE_GAP),
-    };
-  };
-
-  const order = isRightAnchored
-    ? [tryLeft, tryRight, tryBelow, tryAbove]
-    : isTallSideTarget
-      ? [tryRight, tryLeft, tryBelow, tryAbove]
-      : [tryBelow, tryAbove, tryRight, tryLeft];
-
-  for (const fn of order) {
-    const candidate = fn();
-    if (candidate) return candidate;
-  }
-
-  // Repli optimisé : choisit la position bornée au viewport qui recouvre le moins le spotlight
-  // (sur desktop, privilégie naturellement le coin bas-gauche au-dessus de la barre latérale assombrie).
-  const centeredLeft = clampLeft(spot.left + spot.width / 2 - stageW / 2);
-  const candidates: StagePlacement[] = [
-    { left: VIEWPORT_MARGIN, top: maxTop },
-    { left: maxLeft, top: maxTop },
-    { left: VIEWPORT_MARGIN, top: VIEWPORT_MARGIN },
-    { left: centeredLeft, top: clampTop(spot.bottom + STAGE_GAP) },
-    { left: centeredLeft, top: clampTop(spot.top - stageH - STAGE_GAP) },
-    { left: clampLeft(spot.left - stageW - STAGE_GAP), top: clampTop(spot.top + spot.height / 2 - stageH / 2) },
-    { left: clampLeft(spot.right + STAGE_GAP), top: clampTop(spot.top + spot.height / 2 - stageH / 2) },
-  ];
-
-  let best = candidates[0];
-  let bestOverlap = rectOverlapArea(best.left, best.top, stageW, stageH, spot);
-  for (let i = 1; i < candidates.length; i += 1) {
-    const c = candidates[i];
-    const ov = rectOverlapArea(c.left, c.top, stageW, stageH, spot);
-    if (ov < bestOverlap - 1) {
-      best = c;
-      bestOverlap = ov;
+  const lockedZone = target.closest('[data-tour-clicks-locked="true"]');
+  if (lockedZone) {
+    const interactive = target.closest(LOCKED_INTERACTIVE_SELECTOR);
+    if (interactive instanceof HTMLElement && lockedZone.contains(interactive)) {
+      return interactive;
     }
   }
-  return best;
+  return null;
+}
+
+function computeTipPosition(el: HTMLElement, vp: ViewportSize): Pick<LockedTipState, 'x' | 'y' | 'placement'> {
+  const rect = el.getBoundingClientRect();
+  const centerX = rect.left + rect.width / 2;
+  const x = Math.min(vp.width - 108, Math.max(108, centerX));
+  const preferAbove = rect.top > 48;
+  return {
+    x,
+    y: preferAbove ? rect.top - 8 : Math.min(vp.height - 16, rect.bottom + 8),
+    placement: preferAbove ? 'above' : 'below',
+  };
 }
 
 function swallowClick(e: MouseEvent<HTMLDivElement>): void {
@@ -235,7 +173,11 @@ interface DemoTourActiveProps {
   onStepEnter?: ((stepId: string) => void | Promise<void>) | undefined;
 }
 
-function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActiveProps): ReactElement {
+function DemoTourActive({
+  club,
+  hasStartedTimer,
+  onStepEnter,
+}: DemoTourActiveProps): ReactElement {
   const { demoCreatedPlayerName } = useApp();
   const steps = useMemo(
     () => getTutorialSteps(club.slug, demoCreatedPlayerName),
@@ -244,18 +186,15 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
   const [stepIndex, setStepIndex] = useState<number>(0);
   const [targetEl, setTargetEl] = useState<Element | null>(null);
   const [activeSheetEl, setActiveSheetEl] = useState<Element | null>(null);
-  const [spot, setSpot] = useState<SpotlightRect | null>(null);
+  const [spotState, setSpotState] = useState<ActiveSpotState | null>(null);
   const [vp, setVp] = useState<ViewportSize>(() => readViewport());
-  const [placement, setPlacement] = useState<StagePlacement>(() => ({
-    left: VIEWPORT_MARGIN,
-    top: VIEWPORT_MARGIN,
-  }));
   const [targetMissing, setTargetMissing] = useState<boolean>(false);
   const [actionCompleted, setActionCompleted] = useState<boolean>(false);
+  const [lockedTip, setLockedTip] = useState<LockedTipState | null>(null);
 
-  const stageRef = useRef<HTMLDivElement | null>(null);
   const onStepEnterRef = useRef(onStepEnter);
   onStepEnterRef.current = onStepEnter;
+  const lockedTipTimerRef = useRef<number | null>(null);
 
   const isConclusion = stepIndex >= steps.length;
   const currentStep: TutorialStep | undefined = isConclusion ? undefined : steps[stepIndex];
@@ -275,13 +214,24 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
   const isActionLocked = requiresAction && !actionCompleted && !targetMissing;
   const isActionDone = requiresAction && actionCompleted;
 
-  // Classe globale sur body pendant le tour pour éviter le double assombrissement des tiroirs/modales.
+  // Seul un spotlight explicitement mesuré pour l'étape courante est affiché (zéro cadre rouge flottant entre routes).
+  const activeSpot =
+    !isConclusion && stepId && spotState && spotState.stepId === stepId ? spotState : null;
+
+  // Classe globale sur body pendant le tour pour éviter le double assombrissement et les transitions lentes.
   useEffect(() => {
     document.body.classList.add('demo-tour-active');
     return () => {
       document.body.classList.remove('demo-tour-active');
       setTourRouteLock(null);
     };
+  }, []);
+
+  // Suivi taille viewport.
+  useEffect(() => {
+    const onResize = (): void => setVp(readViewport());
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
   }, []);
 
   // Verrouillage strict de la route active pendant le tour guidé.
@@ -293,27 +243,34 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     setTourRouteLock(stepRoute);
   }, [isConclusion, stepRoute]);
 
-  const goToStep = useCallback(
-    (nextIndex: number): void => {
-      const clamped = Math.max(0, Math.min(steps.length, nextIndex));
-      setActionCompleted(false);
-      setStepIndex(clamped);
-    },
-    [steps.length],
-  );
-
   const closeAllOverlays = useCallback((): void => {
     setSquadAddModal(null);
     openPlayerSheet(null);
     openQuickCreate(null);
     setSidebarCreateOpen(false);
     setClubInfoOpen(false);
+    emitCloseOverlays();
   }, []);
+
+  const goToStep = useCallback(
+    (nextIndex: number): void => {
+      const clamped = Math.max(0, Math.min(steps.length, nextIndex));
+      closeAllOverlays();
+      setActiveSheetEl(null);
+      setTargetEl(null);
+      setSpotState(null);
+      setLockedTip(null);
+      setActionCompleted(false);
+      setStepIndex(clamped);
+    },
+    [steps.length, closeAllOverlays],
+  );
 
   const handleFinishTour = useCallback(
     (returnToDashboard: boolean): void => {
       setTourRouteLock(null);
       closeAllOverlays();
+      setLockedTip(null);
       if (returnToDashboard) {
         resetAppForTutorial();
       }
@@ -330,6 +287,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     (targetTab: TabId): void => {
       setTourRouteLock(null);
       closeAllOverlays();
+      setLockedTip(null);
       if (targetTab === 'medical') {
         goToMedical('injuries');
       } else if (targetTab === 'rpe') {
@@ -358,7 +316,8 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
       closeAllOverlays();
       setTargetEl(null);
       setActiveSheetEl(null);
-      setSpot(null);
+      setSpotState(null);
+      setLockedTip(null);
       return undefined;
     }
     if (!stepId) return undefined;
@@ -370,6 +329,8 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     setTargetMissing(false);
     setActionCompleted(false);
     setActiveSheetEl(null);
+    setTargetEl(null);
+    setSpotState(null);
 
     const handleAdvance = (): void => {
       if (cancelled || advanced) return;
@@ -407,23 +368,19 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
 
       if (!stepSelector) {
         setTargetEl(null);
-        setSpot(null);
+        setSpotState(null);
         return;
       }
 
-      // Attend le montage effectif du sélecteur cible + 2 frames pour laisser le layout se stabiliser.
       const el = await waitForElement(stepSelector, WAIT_TIMEOUT_MS);
       if (cancelled || advanced) return;
 
       if (!el) {
         setTargetEl(null);
-        setSpot(null);
+        setSpotState(null);
         setTargetMissing(true);
         return;
       }
-
-      await nextAnimationFrame();
-      if (cancelled || advanced) return;
 
       const viewport = readViewport();
       setVp(viewport);
@@ -433,7 +390,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
         const rect = el.getBoundingClientRect();
         const fitsCentered = rect.height <= viewport.height * 0.72;
         el.scrollIntoView({
-          behavior: 'smooth',
+          behavior: 'auto',
           block: fitsCentered ? 'center' : 'start',
           inline: 'nearest',
         });
@@ -442,8 +399,13 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
       await nextAnimationFrame();
       if (cancelled || advanced) return;
 
+      const measured = measureSpotlight(el, readViewport(), isSheetTarget);
       setTargetEl(el);
-      setSpot(measureSpotlight(el, readViewport(), isSheetTarget));
+      setSpotState(
+        measured
+          ? { stepId, rect: measured, isSheet: isSheetTarget, instant: true }
+          : null,
+      );
 
       // Sur les étapes de saisie (ex. Bronco), donne le focus au champ sans casser le scroll.
       if (stepInteractionMode === 'input' && stepFocusSelector) {
@@ -453,7 +415,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
             if (!cancelled) {
               inputEl.focus({ preventScroll: true });
             }
-          }, 260);
+          }, 180);
         }
       }
     };
@@ -499,38 +461,132 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     };
   }, [isConclusion, stepFocusSelector, isActionLocked, targetEl, activeSheetEl]);
 
-  // Verrouillage des clics parasites sur les étapes purement informatives (ex. carte « Prochain match »).
+  // Marqueur DOM sur la zone verrouillée aux clics (ex. Étape 2 Accueil) pour le curseur et le tooltip.
   useEffect(() => {
-    if (isConclusion || !stepLockSpotlightClicks || activeSheetEl) return undefined;
+    if (isConclusion || !stepLockSpotlightClicks || !targetEl || activeSheetEl) return undefined;
+    targetEl.setAttribute('data-tour-clicks-locked', 'true');
+    return () => {
+      targetEl.removeAttribute('data-tour-clicks-locked');
+    };
+  }, [isConclusion, stepLockSpotlightClicks, targetEl, activeSheetEl]);
+
+  // Feedback visuel clair (curseur adapté + micro-tooltip « Disponible en démo libre ») sur tous les boutons neutralisés.
+  useEffect(() => {
+    if (isConclusion) return undefined;
+
+    const clearStickyTimer = (): void => {
+      if (lockedTipTimerRef.current !== null) {
+        window.clearTimeout(lockedTipTimerRef.current);
+        lockedTipTimerRef.current = null;
+      }
+    };
+
+    const showTipFor = (el: HTMLElement, stickyMs = 0): void => {
+      const text = el.getAttribute('data-tour-locked') || 'Disponible en démo libre';
+      const pos = computeTipPosition(el, readViewport());
+      clearStickyTimer();
+      setLockedTip((prev) => ({
+        text,
+        ...pos,
+        pulseKey: stickyMs > 0 ? (prev?.pulseKey ?? 0) + 1 : prev?.pulseKey ?? 0,
+      }));
+      if (stickyMs > 0) {
+        lockedTipTimerRef.current = window.setTimeout(() => {
+          lockedTipTimerRef.current = null;
+          setLockedTip(null);
+        }, stickyMs);
+      }
+    };
+
+    const onPointerOver = (e: PointerEvent): void => {
+      const el = findLockedControl(e.target as Element | null);
+      if (!el) return;
+      if (lockedTipTimerRef.current === null) {
+        showTipFor(el, 0);
+      }
+    };
+
+    const onPointerOut = (e: PointerEvent): void => {
+      if (lockedTipTimerRef.current !== null) return;
+      const from = findLockedControl(e.target as Element | null);
+      if (!from) return;
+      const to = findLockedControl(e.relatedTarget as Element | null);
+      if (to === from) return;
+      setLockedTip(null);
+    };
+
+    const onFocusIn = (e: FocusEvent): void => {
+      const el = findLockedControl(e.target as Element | null);
+      if (el) showTipFor(el, 0);
+    };
+
+    const onFocusOut = (): void => {
+      if (lockedTipTimerRef.current === null) {
+        setLockedTip(null);
+      }
+    };
 
     const onCaptureClick = (e: globalThis.MouseEvent): void => {
       const target = e.target as Element | null;
       if (!target) return;
       if (target.closest('.demo-tour-stage, .demo-tour-modal-backdrop')) return;
-      e.preventDefault();
-      e.stopPropagation();
+
+      const lockedEl = findLockedControl(target);
+      if (lockedEl) {
+        e.preventDefault();
+        e.stopPropagation();
+        showTipFor(lockedEl, 1900);
+        return;
+      }
+
+      clearStickyTimer();
+      setLockedTip(null);
+
+      if (stepLockSpotlightClicks && !activeSheetEl) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
     };
 
+    const onScrollHide = (): void => {
+      if (lockedTipTimerRef.current === null) {
+        setLockedTip(null);
+      }
+    };
+
+    window.addEventListener('pointerover', onPointerOver, true);
+    window.addEventListener('pointerout', onPointerOut, true);
+    window.addEventListener('focusin', onFocusIn, true);
+    window.addEventListener('focusout', onFocusOut, true);
     window.addEventListener('click', onCaptureClick, true);
+    window.addEventListener('scroll', onScrollHide, { capture: true, passive: true });
+
     return () => {
+      clearStickyTimer();
+      window.removeEventListener('pointerover', onPointerOver, true);
+      window.removeEventListener('pointerout', onPointerOut, true);
+      window.removeEventListener('focusin', onFocusIn, true);
+      window.removeEventListener('focusout', onFocusOut, true);
       window.removeEventListener('click', onCaptureClick, true);
+      window.removeEventListener('scroll', onScrollHide, { capture: true });
     };
   }, [isConclusion, stepLockSpotlightClicks, activeSheetEl]);
 
-  // Suivi réactif du spotlight : ResizeObserver + MutationObserver (dépliages KPI, tiroirs/modales dynamiques) + scroll/resize.
+  // Suivi réactif du spotlight : synchronisation instantanée sur les tiroirs (.sheet-panel) + ResizeObserver + scroll/resize.
   useEffect(() => {
-    if (isConclusion || !stepSelector) return undefined;
+    if (isConclusion || !stepId || !stepSelector || !targetEl) return undefined;
 
     let rafId = 0;
     let settleRafId = 0;
     let settleEnd = Date.now() + SETTLE_WINDOW_MS;
     let currentBaseEl: Element | null = targetEl;
     let observedTargetEl: Element | null = null;
+    let lastSheetEl: Element | null = findOpenSheetPanel();
 
     const resolveEffectiveEl = (): { el: Element | null; isSheet: boolean } => {
-      // Transfert dynamique du spotlight sur tout tiroir / modale ouvert pendant l'étape.
       const openSheet = findOpenSheetPanel();
       if (openSheet) {
+        setLockedTip(null);
         const isStepOwnSheet = Boolean(currentBaseEl && currentBaseEl === openSheet);
         if (!isStepOwnSheet) {
           setActiveSheetEl((prev) => (prev === openSheet ? prev : openSheet));
@@ -570,7 +626,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     const targetMutationObserver =
       typeof MutationObserver !== 'undefined'
         ? new MutationObserver(() => {
-            startSettle(320);
+            startSettle(260);
             scheduleUpdate();
           })
         : null;
@@ -598,20 +654,37 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
 
     let missingSince = 0;
 
-    const update = (): void => {
+    const update = (instant = false): void => {
       const { el, isSheet } = resolveEffectiveEl();
       syncObservers(el);
       const nextVp = readViewport();
       setVp(nextVp);
       if (el) {
         missingSince = 0;
-        setSpot(measureSpotlight(el, nextVp, isSheet));
-      } else if (targetEl !== null) {
+        const measured = measureSpotlight(el, nextVp, isSheet);
+        if (measured) {
+          setSpotState((prev) => {
+            if (
+              prev &&
+              prev.stepId === stepId &&
+              prev.isSheet === isSheet &&
+              prev.instant === instant &&
+              Math.abs(prev.rect.left - measured.left) < 0.5 &&
+              Math.abs(prev.rect.top - measured.top) < 0.5 &&
+              Math.abs(prev.rect.width - measured.width) < 0.5 &&
+              Math.abs(prev.rect.height - measured.height) < 0.5
+            ) {
+              return prev;
+            }
+            return { stepId, rect: measured, isSheet, instant };
+          });
+        }
+      } else {
         if (missingSince === 0) {
           missingSince = Date.now();
-          startSettle(260);
+          startSettle(240);
         } else if (Date.now() - missingSince > 220) {
-          setSpot(null);
+          setSpotState(null);
           setTargetMissing(true);
         }
       }
@@ -621,15 +694,22 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
       if (rafId !== 0) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
-        update();
+        update(false);
       });
     };
 
     const bodyObserver =
       typeof MutationObserver !== 'undefined' && document.body
         ? new MutationObserver(() => {
-            // Détecte immédiatement l'ouverture/fermeture d'un tiroir .sheet-panel (et suit son animation 320ms).
-            startSettle(400);
+            // Bascule synchrone immédiate (0 ms de latence) dès qu'un tiroir .sheet-panel s'ouvre ou se ferme.
+            const nextSheet = findOpenSheetPanel();
+            if (nextSheet !== lastSheetEl) {
+              lastSheetEl = nextSheet;
+              update(true);
+              startSettle(180);
+              return;
+            }
+            startSettle(220);
             scheduleUpdate();
           })
         : null;
@@ -642,7 +722,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     }
 
     function settle(): void {
-      update();
+      update(false);
       if (Date.now() < settleEnd) {
         settleRafId = window.requestAnimationFrame(settle);
       } else {
@@ -665,33 +745,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
       window.removeEventListener('scroll', scheduleUpdate, { capture: true });
       window.removeEventListener('resize', scheduleUpdate);
     };
-  }, [isConclusion, stepSelector, targetEl]);
-
-  // Positionnement intelligent de la carte tuto compacte (bounding box stricte sans débordement).
-  useLayoutEffect(() => {
-    if (isConclusion) return undefined;
-    const node = stageRef.current;
-
-    const reposition = (): void => {
-      const rect = node ? node.getBoundingClientRect() : null;
-      const sw =
-        rect && rect.width > 0 ? rect.width : Math.min(392, vp.width - VIEWPORT_MARGIN * 2);
-      const sh = rect && rect.height > 0 ? rect.height : 230;
-      const preferSide =
-        Boolean(activeSheetEl) || Boolean(targetEl && targetEl.classList.contains('sheet-panel'));
-      const next = computeStagePlacement(spot, sw, sh, vp, preferSide);
-      setPlacement((prev) =>
-        Math.abs(prev.left - next.left) < 0.5 && Math.abs(prev.top - next.top) < 0.5 ? prev : next,
-      );
-    };
-
-    reposition();
-
-    if (!node || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(reposition);
-    ro.observe(node);
-    return () => ro.disconnect();
-  }, [isConclusion, spot, vp, stepIndex, targetMissing, actionCompleted, activeSheetEl, targetEl]);
+  }, [isConclusion, stepId, stepSelector, targetEl]);
 
   // Raccourcis clavier respectant strictement le verrouillage des étapes interactives.
   useEffect(() => {
@@ -725,7 +779,15 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isConclusion, activeSheetEl, canAdvance, stepIndex, stepInteractionMode, goToStep, handleFinishTour]);
+  }, [
+    isConclusion,
+    activeSheetEl,
+    canAdvance,
+    stepIndex,
+    stepInteractionMode,
+    goToStep,
+    handleFinishTour,
+  ]);
 
   /* ===================== ÉCRAN FINAL (CONCLUSION CLIQUABLE) ===================== */
   if (isConclusion) {
@@ -740,13 +802,13 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
       >
         <div className="demo-tour-modal-card">
           <div className="demo-tour-modal-head">
-            <div className="demo-tour-mascot-badge demo-tour-mascot-badge-lg" aria-hidden="true">
+            <div className="demo-tour-modal-mascot" aria-hidden="true">
               <DemoMascot
                 club={club}
                 pose={conclusionCopy.pose}
-                variant="avatar"
+                variant="stage"
                 facing="right"
-                size={56}
+                size={108}
               />
             </div>
 
@@ -755,8 +817,9 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
                 <span className="eyebrow">
                   {club.clubName} · {club.mascotName}
                 </span>
-                <span className="num demo-tour-progress">
-                  {steps.length} / {steps.length}
+                <span className="demo-tour-complete-badge">
+                  <span aria-hidden="true">✓</span>
+                  <span>Visite terminée</span>
                 </span>
               </div>
               <h2 className="page-title demo-tour-modal-title" id="demo-tour-modal-title">
@@ -771,7 +834,11 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
             <span className="demo-tour-modules-label">
               Ouvrir directement un module en démo libre :
             </span>
-            <div className="demo-tour-chapter-chips" role="group" aria-label="Modules de la plateforme">
+            <div
+              className="demo-tour-chapter-chips"
+              role="group"
+              aria-label="Modules de la plateforme"
+            >
               {TOUR_CHAPTERS.map((ch) => (
                 <button
                   key={ch.id}
@@ -818,19 +885,34 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
   const chapterIndex = TOUR_CHAPTERS.findIndex((c) => c.id === currentStep.chapter);
   const canPrev = stepIndex > 0;
   const isLastStep = stepIndex === steps.length - 1;
+  const isDesktopSidebar = vp.width >= DESKTOP_SIDEBAR_BREAKPOINT;
+
+  // Taille généreuse de Grand'Goule détourée, adaptée à la hauteur du viewport (14" 1440×900 / 1280×800 / 1280×720).
+  const mascotSize = isDesktopSidebar
+    ? vp.height >= 850
+      ? 162
+      : vp.height >= 760
+        ? 140
+        : 118
+    : 84;
 
   const hintText = targetMissing
     ? 'Zone temporairement indisponible sur cet écran — vous pouvez continuer librement.'
     : activeSheetEl
-      ? 'Fenêtre ouverte au premier plan : remplissez ou fermez-la (×) pour revenir à la vue.'
+      ? 'Tiroir ouvert : remplissez ou fermez-le (×), ou cliquez sur Suivant pour continuer.'
       : isActionDone && currentStep.inputDoneHint
         ? currentStep.inputDoneHint
         : currentStep.actionHint ?? '';
 
-  const stageStyle: CSSProperties = {
-    left: placement.left,
-    top: placement.top,
-  };
+  const spot = activeSpot?.rect ?? null;
+  const ringInstant = Boolean(activeSpot?.instant);
+
+  const lockedTipStyle: CSSProperties | undefined = lockedTip
+    ? {
+        left: lockedTip.x,
+        top: lockedTip.y,
+      }
+    : undefined;
 
   return (
     <>
@@ -871,7 +953,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
             aria-hidden="true"
           />
           <div
-            className="demo-tour-ring"
+            className={`demo-tour-ring${ringInstant ? ' is-instant' : ''}`}
             style={{
               top: spot.top,
               left: spot.left,
@@ -881,106 +963,146 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
             aria-hidden="true"
           />
         </>
-      ) : (
+      ) : targetMissing ? (
         <div
           className="demo-tour-blocker demo-tour-blocker-full"
           onClick={swallowClick}
           aria-hidden="true"
         />
+      ) : (
+        /* Transition de route en cours : aucun flash noir plein écran, aucun cadre rouge flottant */
+        <>
+          {isDesktopSidebar ? (
+            <div
+              className="demo-tour-blocker demo-tour-blocker-sidebar"
+              onClick={swallowClick}
+              aria-hidden="true"
+            />
+          ) : null}
+          <div
+            className="demo-tour-click-shield"
+            onClick={swallowClick}
+            aria-hidden="true"
+          />
+        </>
       )}
 
-      <div
-        ref={stageRef}
-        className="demo-tour-stage"
-        style={stageStyle}
+      {lockedTip && lockedTipStyle ? (
+        <div
+          key={lockedTip.pulseKey}
+          className={`demo-tour-locked-tip is-${lockedTip.placement}`}
+          style={lockedTipStyle}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="demo-tour-locked-dot" aria-hidden="true" />
+          <span>{lockedTip.text}</span>
+        </div>
+      ) : null}
+
+      <aside
+        className={`demo-tour-stage${isDesktopSidebar ? ' is-sidebar' : ' is-mobile'}`}
         role="dialog"
         aria-live="polite"
         aria-labelledby="demo-tour-step-title"
       >
-        <div key={currentStep.id} className="demo-tour-card">
-          <div className="demo-tour-card-head">
-            <div className="demo-tour-mascot-badge" aria-hidden="true">
-              <DemoMascot
-                club={club}
-                pose={currentStep.pose}
-                variant="avatar"
-                facing="right"
-                size={48}
-              />
-            </div>
+        {/* Grand'Goule grande, libre et détourée au-dessus de la bulle (visuels animés + poses préservés) */}
+        <div className="demo-tour-mascot-stage" aria-hidden="true">
+          <DemoMascot
+            club={club}
+            pose={currentStep.pose}
+            variant="stage"
+            facing="right"
+            size={mascotSize}
+          />
+        </div>
 
-            <div className="demo-tour-head-meta">
-              <div className="demo-tour-topbar">
-                <span className="eyebrow demo-tour-chapter-label">{chapterMeta.label}</span>
-                <div className="demo-tour-topbar-right">
-                  <span className="num demo-tour-progress">
-                    {stepIndex + 1} / {steps.length}
-                  </span>
-                  <button
-                    type="button"
-                    className="demo-tour-close-btn"
-                    onClick={() => handleFinishTour(false)}
-                    aria-label="Passer directement en démo libre"
-                    title="Passer directement en démo libre"
-                  >
-                    ×
-                  </button>
-                </div>
-              </div>
-
-              <h2 className="demo-tour-title" id="demo-tour-step-title">
-                {currentStep.title}
-              </h2>
-            </div>
-          </div>
-
-          <div
-            className="demo-tour-chapters-bar"
-            role="progressbar"
-            aria-valuemin={1}
-            aria-valuemax={steps.length}
-            aria-valuenow={stepIndex + 1}
-            aria-label={`Progression du tour guidé : étape ${stepIndex + 1} sur ${steps.length}`}
+        {/* Bulle de dialogue organique avec pointe orientée vers Grand'Goule */}
+        <div key={currentStep.id} className="demo-tour-bubble">
+          <svg
+            className="demo-tour-bubble-tail"
+            width="38"
+            height="18"
+            viewBox="0 0 38 18"
+            fill="none"
+            aria-hidden="true"
           >
-            {TOUR_CHAPTERS.map((ch, idx) => {
-              const stateClass =
-                idx < chapterIndex ? 'done' : idx === chapterIndex ? 'active' : '';
-              return (
-                <span
-                  key={ch.id}
-                  className={`demo-tour-chapter-seg ${stateClass}`.trim()}
-                  title={ch.label}
-                />
-              );
-            })}
-          </div>
+            <path
+              className="demo-tour-bubble-tail-fill"
+              d="M4 18 C11 16, 15 9, 17 1 C20 9, 25 15, 34 18 Z"
+            />
+            <path
+              className="demo-tour-bubble-tail-stroke"
+              d="M4 17.5 C11 15.5, 15 9, 17 1 C20 9, 25 14.5, 34 17.5"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
 
-          <p className="demo-tour-message">{currentStep.description}</p>
-
-          {hintText ? (
-            <div
-              className={`demo-tour-hint${
-                isActionLocked ? ' is-required' : isActionDone ? ' is-done' : ''
-              }`}
-            >
-              {isActionLocked ? (
-                <span className="demo-tour-action-pill required">Action requise</span>
-              ) : isActionDone ? (
-                <span className="demo-tour-action-pill done">Validé</span>
-              ) : null}
-              <span className="demo-tour-hint-text">{hintText}</span>
+          <div className="demo-tour-bubble-body">
+            <div className="demo-tour-topbar">
+              <span className="eyebrow demo-tour-chapter-label">{chapterMeta.label}</span>
+              <div className="demo-tour-topbar-right">
+                <span className="num demo-tour-progress">
+                  {stepIndex + 1} / {steps.length}
+                </span>
+                <button
+                  type="button"
+                  className="demo-tour-close-btn"
+                  onClick={() => handleFinishTour(false)}
+                  aria-label="Passer directement en démo libre"
+                  title="Passer directement en démo libre"
+                >
+                  ×
+                </button>
+              </div>
             </div>
-          ) : null}
+
+            <div
+              className="demo-tour-chapters-bar"
+              role="progressbar"
+              aria-valuemin={1}
+              aria-valuemax={steps.length}
+              aria-valuenow={stepIndex + 1}
+              aria-label={`Progression du tour guidé : étape ${stepIndex + 1} sur ${steps.length}`}
+            >
+              {TOUR_CHAPTERS.map((ch, idx) => {
+                const stateClass =
+                  idx < chapterIndex ? 'done' : idx === chapterIndex ? 'active' : '';
+                return (
+                  <span
+                    key={ch.id}
+                    className={`demo-tour-chapter-seg ${stateClass}`.trim()}
+                    title={ch.label}
+                  />
+                );
+              })}
+            </div>
+
+            <h2 className="demo-tour-title" id="demo-tour-step-title">
+              {currentStep.title}
+            </h2>
+
+            <p className="demo-tour-message">{currentStep.description}</p>
+
+            {hintText ? (
+              <div
+                className={`demo-tour-hint${
+                  isActionLocked ? ' is-required' : isActionDone ? ' is-done' : ''
+                }`}
+              >
+                {isActionLocked ? (
+                  <span className="demo-tour-action-pill required">Action requise</span>
+                ) : isActionDone ? (
+                  <span className="demo-tour-action-pill done">Validé</span>
+                ) : null}
+                <span className="demo-tour-hint-text">{hintText}</span>
+              </div>
+            ) : null}
+          </div>
 
           <div className="demo-tour-footer">
-            <button
-              type="button"
-              className="demo-tour-skip-btn"
-              onClick={() => handleFinishTour(false)}
-            >
-              Passer directement en démo libre
-            </button>
-
             <div className="demo-tour-nav-btns">
               {canPrev ? (
                 <button
@@ -1005,9 +1127,17 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
                 {isLastStep ? 'Terminer' : 'Suivant'}
               </button>
             </div>
+
+            <button
+              type="button"
+              className="demo-tour-skip-link"
+              onClick={() => handleFinishTour(false)}
+            >
+              Passer directement en démo libre
+            </button>
           </div>
         </div>
-      </div>
+      </aside>
     </>
   );
 }

@@ -42,6 +42,23 @@ interface TourActionDetail {
 }
 
 const TOUR_EVENT_NAME = 'spr:demo-tour-action';
+const CLOSE_OVERLAYS_EVENT_NAME = 'spr:demo-close-overlays';
+
+/** Demande la fermeture synchrone de tous les tiroirs/modales ouverts (y compris à état local). */
+export function emitCloseOverlays(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(CLOSE_OVERLAYS_EVENT_NAME));
+}
+
+/** S'abonne à l'événement global de fermeture des tiroirs/modales. */
+export function onCloseOverlays(handler: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const listener = (): void => handler();
+  window.addEventListener(CLOSE_OVERLAYS_EVENT_NAME, listener);
+  return () => {
+    window.removeEventListener(CLOSE_OVERLAYS_EVENT_NAME, listener);
+  };
+}
 
 function isTourActionName(value: unknown): value is TourActionName {
   return typeof value === 'string' && VALID_ACTIONS.has(value);

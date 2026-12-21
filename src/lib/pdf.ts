@@ -96,7 +96,7 @@ export function exportTestsPdf(results: TestResult[], players: Player[], campaig
     doc,
     `Tests physiques terrain · ${campaignName}`,
     `${results.length} athlètes évalués (6 tests terrain uniquement)`,
-    hasDemo ? 'CONTIENT DES DONNÉES DÉMO SIMULÉES' : undefined
+    hasDemo ? 'CONTIENT DES DONNÉES DÉMO' : undefined
   )
 
   const body = results.map(r => {

@@ -45,8 +45,10 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
     wellness,
     teamScope,
     meteoOpen,
-    demoCreatedPlayerId
+    demoCreatedPlayerId,
+    tourLockedTab
   } = useApp()
+  const isDashLocked = tourLockedTab === 'dashboard'
   const carRef = useRef<HTMLDivElement>(null)
 
   const activeTeam = teamScope === 'all' ? null : EQUIPES_SEED.find(e => e.id === teamScope) ?? null
@@ -142,7 +144,12 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
               <span className="num">{Math.round(meteo.temperatureC)}°C</span>
               <span className="muted">· {meteo.etatTerrain}</span>
             </button>
-            <button type="button" className="btn sm primary" onClick={() => setTab('matches')}>
+            <button
+              type="button"
+              className="btn sm primary"
+              data-tour-locked={isDashLocked ? 'Disponible en démo libre' : undefined}
+              onClick={() => setTab('matches')}
+            >
               <Icon name="trophy" size={15} />
               Feuille de match
             </button>
@@ -264,7 +271,12 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
               <li><i style={{ background: 'var(--blue)' }} />Carton Bleu <b className="num">{cartonsBleus.length}</b></li>
             </ul>
 
-            <button type="button" className="btn primary full" onClick={() => goToSquadWithStatus('all')}>
+            <button
+              type="button"
+              className="btn primary full"
+              data-tour-locked={isDashLocked ? 'Disponible en démo libre' : undefined}
+              onClick={() => goToSquadWithStatus('all')}
+            >
               <Icon name="users" size={17} />
               Ouvrir l’effectif ({scoped.length})
             </button>
@@ -389,7 +401,12 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
             <div className="sec-h">
               <h2 className="sec-title">Disponibilité</h2>
               <span className="cnt num">{scoped.length} joueurs</span>
-              <button type="button" className="more" onClick={() => goToSquadWithStatus('all')}>
+              <button
+                type="button"
+                className="more"
+                data-tour-locked={isDashLocked ? 'Disponible en démo libre' : undefined}
+                onClick={() => goToSquadWithStatus('all')}
+              >
                 Ouvrir Effectif ›
               </button>
             </div>
@@ -568,7 +585,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
         </button>
       </div>
 
-      <DemoWarningBanner text="Les dossiers portant le badge DONNÉE DÉMO ou SIMULATION DÉMO sont purement fictifs et ne reflètent jamais l’état de santé réel d’un joueur." />
+      <DemoWarningBanner text="Les dossiers portant le badge DONNÉES DÉMO sont purement fictifs et ne reflètent jamais l’état de santé réel d’un joueur." />
     </div>
   )
 }

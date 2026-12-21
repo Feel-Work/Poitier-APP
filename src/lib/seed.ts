@@ -104,7 +104,7 @@ export const DEMO_INJURIES: InjuryRecord[] = rawSeed.demoData.blessures.map(b =>
           }
         ],
   isDemo: true,
-  badge: b.badge,
+  badge: 'DONNÉES DÉMO',
   closed: false
 }))
 
@@ -125,7 +125,7 @@ export const DEMO_CONCUSSIONS: ConcussionRecord[] = rawSeed.demoData.commotions.
   referentMedical: c.referentMedical,
   note: c.note,
   isDemo: true,
-  badge: c.badge,
+  badge: 'DONNÉES DÉMO',
   closed: false
 }))
 
@@ -135,17 +135,7 @@ export const DEMO_CAMPAIGNS: TestCampaign[] = rawSeed.demoData.campagnesTests.ma
   date: c.date,
   equipeId: null,
   isDemo: true,
-  badge: c.badge
-}))
-
-export const DEMO_TEST_RESULTS: TestResult[] = rawSeed.demoData.resultatsTests.map(r => ({
-  id: r.id,
-  campagneId: r.campagneId,
-  joueurId: r.joueurId,
-  date: r.date,
-  isDemo: true,
-  badge: r.badge,
-  mesures: r.mesures
+  badge: 'DONNÉES DÉMO'
 }))
 
 // Génère des séries démo déterministes (isDemo: true) de Hooper et sRPE sur 56 jours jusqu'à aujourd'hui
@@ -158,6 +148,64 @@ function deterministicHash(str: string): number {
   }
   return Math.abs(h)
 }
+
+/** Masse de référence démo réaliste par poste/ligne (utilisée uniquement pour calculer le Sprint Momentum démo quand poidsKg est null). */
+function estimateDemoMassKg(player: Player | undefined): number {
+  if (player?.anthropometrie.poidsKg) return player.anthropometrie.poidsKg
+  if (!player) return 92
+  const h = deterministicHash(player.id)
+  const jitter = (h % 5) - 2 // -2..+2 kg
+  const poste = player.poste.toLowerCase()
+  if (player.genre === 'F') {
+    if (player.ligne === 'Avant') {
+      if (poste.includes('pilier')) return 82 + jitter
+      if (poste.includes('talonneur') || poste.includes('2e')) return 78 + jitter
+      return 74 + jitter
+    }
+    if (poste.includes('centre')) return 68 + jitter
+    return 64 + jitter
+  }
+  if (player.ligne === 'Avant') {
+    if (poste.includes('pilier') && !poste.includes('talonneur')) return 115 + jitter
+    if (poste.includes('talonneur')) return 104 + jitter
+    if (poste.includes('2e')) return 111 + jitter
+    if (poste.includes('centre') || poste.includes('8')) return 102 + jitter
+    return 98 + jitter
+  }
+  if (poste.includes('centre') && !poste.includes('ailier')) return 91 + jitter
+  if (poste.includes('ailier') && poste.includes('centre')) return 87 + jitter
+  if (poste.includes('ouverture') || poste.includes('mêlée')) return 83 + jitter
+  return 84 + jitter
+}
+
+const PLAYERS_BY_ID = new Map(PLAYERS_SEED.map(p => [p.id, p]))
+
+export const DEMO_TEST_RESULTS: TestResult[] = rawSeed.demoData.resultatsTests.map(r => {
+  const player = PLAYERS_BY_ID.get(r.joueurId)
+  const sprints = r.mesures.sprints
+    ? {
+        ...r.mesures.sprints,
+        sprintMomentum10mKgMs:
+          r.mesures.sprints.sprintMomentum10mKgMs ??
+          (r.mesures.sprints.t10mS && r.mesures.sprints.t10mS > 0
+            ? Math.round(estimateDemoMassKg(player) * (10 / r.mesures.sprints.t10mS) * 10) / 10
+            : null)
+      }
+    : null
+
+  return {
+    id: r.id,
+    campagneId: r.campagneId,
+    joueurId: r.joueurId,
+    date: r.date,
+    isDemo: true,
+    badge: 'DONNÉES DÉMO',
+    mesures: {
+      ...r.mesures,
+      sprints
+    }
+  }
+})
 
 export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: SrpeEntry[] } {
   const refDate = todayIso()

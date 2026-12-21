@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { STATUT_TONE } from '../constants'
+import { onCloseOverlays } from '../demo/tourEvents'
 import { useApp } from '../store'
 import type { Player, StatutEffectif } from '../types'
 
@@ -198,12 +199,12 @@ export function StatusPill({
     <span className={`pill ${tone}`}>
       <span className="dot" />
       <span>{statut}</span>
-      {isDemo && <span className="pill-demo">{badge || 'DONNÉE DÉMO'}</span>}
+      {isDemo && <span className="pill-demo">{badge || 'DONNÉES DÉMO'}</span>}
     </span>
   )
 }
 
-export function DemoBadge({ label = 'DONNÉE DÉMO' }: { label?: string }) {
+export function DemoBadge({ label = 'DONNÉES DÉMO' }: { label?: string }) {
   return <span className="demo-tag">{label}</span>
 }
 
@@ -307,7 +308,11 @@ export function Sheet({
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const unsubscribeClose = onCloseOverlays(onClose)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      unsubscribeClose()
+    }
   }, [onClose])
 
   return (

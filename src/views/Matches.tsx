@@ -3,7 +3,7 @@
 // et Feuille de match / Compo (15+7 en XV, 10 en X) avec blocage visuel automatique des joueurs Indisponibles ou Carton Bleu.
 
 import { useEffect, useMemo, useState } from 'react'
-import { Icon, Seg, StatusPill } from '../components/ui'
+import { DemoBadge, Icon, Seg, StatusPill } from '../components/ui'
 import {
   COMPO_SLOTS_X_TITULAIRES,
   COMPO_SLOTS_XV_FINISSEURS,
@@ -21,9 +21,11 @@ import type { Equipe, LineupSlot, MatchLineup, TeamId } from '../types'
 const OVALE_SYNC_NOTICE = 'Calendrier détaillé et résultats à synchroniser via FFR / Oval-e'
 
 export default function Matches() {
-  const { teamScope, matchesSubTab: subTab } = useApp()
+  const { teamScope, matchesSubTab: subTab, injuries, concussions } = useApp()
   const setSubTab = setMatchesSubTab
   const [lineupTeam, setLineupTeam] = useState<TeamId>(teamScope === 'all' ? 'team-f3' : teamScope)
+  const hasDemoMatches =
+    injuries.some(i => !i.closed && i.isDemo) || concussions.some(c => !c.closed && c.isDemo)
 
   useEffect(() => {
     if (teamScope !== 'all') {
@@ -42,7 +44,10 @@ export default function Matches() {
                   EQUIPES_SEED.find(e => e.id === teamScope)?.poule ?? ''
                 }`}
           </p>
-          <h1 className="page-title">Matchs & Classement</h1>
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="page-title">Matchs & Classement</h1>
+            {hasDemoMatches && <DemoBadge label="DONNÉES DÉMO" />}
+          </div>
         </div>
         <Seg
           ariaLabel="Sous-onglets Matchs"
@@ -715,7 +720,7 @@ function LineupBuilder({
               <span>
                 <strong>Blocage médical feuille de match :</strong>{' '}
                 {medicalAlerts
-                  .map(a => `${a.player.nomComplet} (${a.eff.statut}${a.eff.isDemoStatus ? ' · Démo' : ''})`)
+                  .map(a => `${a.player.nomComplet} (${a.eff.statut})`)
                   .join(', ')}{' '}
                 — retirez ces joueurs pour valider la compo.
               </span>
@@ -747,7 +752,6 @@ function LineupBuilder({
                   <Icon name="lock" size={11} />
                   <span>{player.nomComplet}</span>
                   <span>· {eff.statut === 'Carton Bleu FFR' ? 'Carton Bleu' : 'Indisponible'}</span>
-                  {eff.isDemoStatus && <span className="pill-demo">{eff.badge || 'DÉMO'}</span>}
                 </button>
               ))}
             </div>

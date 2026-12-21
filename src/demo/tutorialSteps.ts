@@ -174,9 +174,10 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       focusSelector: '#te-bronco',
       requiredAction: 'tests_bronco_valid',
       resetAction: 'tests_bronco_invalid',
-      title: 'Saisie terrain Bronco → calcul MAS en direct',
-      description:
-        'Au bord du terrain, tapez un chrono Bronco 1 200 m au format m:ss (ex. 5:00 ou 4:45) : la MAS en m/s et km/h est calculée instantanément avec le repère du poste.',
+      title: `Saisie Bronco → calcul MAS en direct`,
+      description: cleanName
+        ? `La saisie est déjà calée sur ${cleanName}. Tapez un chrono Bronco 1 200 m au format m:ss (ex. 5:00 ou 4:45) : sa MAS en m/s et km/h est calculée instantanément avec le repère du poste.`
+        : 'Au bord du terrain, tapez un chrono Bronco 1 200 m au format m:ss (ex. 5:00 ou 4:45) : la MAS en m/s et km/h est calculée instantanément avec le repère du poste.',
       actionHint: 'Tapez un temps valide au format m:ss (ex. 5:00) dans le champ Bronco pour débloquer Suivant.',
       inputDoneHint: 'MAS calculée en direct ! Cliquez sur Suivant pour voir les écarts inter-campagnes.',
     },

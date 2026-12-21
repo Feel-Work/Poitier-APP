@@ -40,7 +40,7 @@ export function effectiveStatusOf(
     return {
       statut: 'Carton Bleu FFR',
       isDemoStatus: cb.isDemo,
-      badge: cb.isDemo ? cb.badge || 'SIMULATION DÉMO' : null,
+      badge: cb.isDemo ? 'DONNÉES DÉMO' : null,
       motif: `Indisponible — Carton Bleu · GRTP Palier ${cb.palierActuel}/6 · retour min. ${cb.datesSeuils.retourMatchMin}`
     }
   }
@@ -49,7 +49,7 @@ export function effectiveStatusOf(
     return {
       statut: inj.statut === 'Reprise aménagée' ? 'Reprise aménagée' : 'Indisponible',
       isDemoStatus: inj.isDemo,
-      badge: inj.isDemo ? inj.badge || 'DONNÉE DÉMO' : null,
+      badge: inj.isDemo ? 'DONNÉES DÉMO' : null,
       motif: `${inj.zoneAnatomique} · ${inj.type}`
     }
   }

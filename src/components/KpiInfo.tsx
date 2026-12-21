@@ -66,7 +66,7 @@ function KpiPanel({ d, onClose }: { d: KpiDef; onClose: () => void }) {
       role="region"
       aria-label={d.title || d.k}
     >
-      <div className="row-between">
+      <div className="kpi-info-head row-between">
         <strong>
           {d.title || d.k}
           {rows ? ` · ${rows.length}` : ''}
@@ -89,7 +89,7 @@ function KpiPanel({ d, onClose }: { d: KpiDef; onClose: () => void }) {
       )}
 
       {rows && rows.length > 0 && (
-        <div className="list-card" style={{ background: 'var(--surface-elevated)' }}>
+        <div className="kpi-info-list list-card" style={{ background: 'var(--surface-elevated)' }}>
           {rows.map(r => (
             <button
               key={r.player.id}

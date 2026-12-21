@@ -134,6 +134,20 @@
   transform: scaleX(-1);
 }
 
+.demo-mascot-float,
+.demo-mascot-static {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.demo-mascot-float {
+  animation: mascotStageFloat 3.2s ease-in-out infinite;
+  will-change: transform;
+}
+
 .demo-mascot-attitude {
   display: inline-flex;
   align-items: center;
@@ -154,7 +168,7 @@
 
 .demo-mascot-stage .demo-mascot-canvas,
 .demo-mascot-stage .demo-mascot-img {
-  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.28));
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.42));
 }
 
 .demo-mascot-fallback {
@@ -169,6 +183,16 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-primary);
+}
+
+@keyframes mascotStageFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
 }
 
 @keyframes mascotPosePop {
@@ -223,7 +247,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .demo-mascot-attitude {
+  .demo-mascot-attitude,
+  .demo-mascot-float {
     animation: none;
     transition: none;
   }

@@ -232,7 +232,7 @@ export interface DemoMascotProps {
 
 const DEFAULT_SIZE: Record<MascotVariant, number> = {
   avatar: 80,
-  stage: 104,
+  stage: 148,
 };
 
 /**
@@ -368,25 +368,27 @@ export function DemoMascot({
       aria-label={label}
     >
       <span className={`demo-mascot-facing${isFlipped ? ' is-flipped' : ''}`}>
-        <span key={pose} className="demo-mascot-attitude">
-          {poseConfig.customImageUrl ? (
-            <img
-              src={poseConfig.customImageUrl}
-              alt={label}
-              className="demo-mascot-img"
-              width={canvasDrawSize}
-              height={canvasDrawSize}
-              draggable={false}
-            />
-          ) : (
-            <canvas
-              ref={canvasRef}
-              className="demo-mascot-canvas"
-              style={{ width: canvasDrawSize, height: canvasDrawSize }}
-              role="img"
-              aria-label={label}
-            />
-          )}
+        <span className={variant === 'stage' ? 'demo-mascot-float' : 'demo-mascot-static'}>
+          <span key={pose} className="demo-mascot-attitude">
+            {poseConfig.customImageUrl ? (
+              <img
+                src={poseConfig.customImageUrl}
+                alt={label}
+                className="demo-mascot-img"
+                width={canvasDrawSize}
+                height={canvasDrawSize}
+                draggable={false}
+              />
+            ) : (
+              <canvas
+                ref={canvasRef}
+                className="demo-mascot-canvas"
+                style={{ width: canvasDrawSize, height: canvasDrawSize }}
+                role="img"
+                aria-label={label}
+              />
+            )}
+          </span>
         </span>
       </span>
     </figure>

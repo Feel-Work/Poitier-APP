@@ -1,16 +1,35 @@
-/* Tour guidé démo — Dark-First mat SPR, mascotte Grand'Goule intégrée dans la carte, zéro glow, zéro débordement. */
+/* Tour guidé démo — Dark-First mat SPR, Grand'Goule libre & détourée dans la sidebar, bulle organique, zéro glow, zéro chevauchement. */
 
 /* Évite le double assombrissement des tiroirs/modales ouverts pendant le tour (le blocker gère le voile). */
 body.demo-tour-active .sheet-backdrop {
   background: transparent;
 }
 
-/* Fond assombri allégé (~54 %) pour laisser percevoir la richesse de l'interface autour du spotlight. */
+/* Supprime le fade-in d'opacité 0 lors des changements de route pendant le tour (zéro flash sombre). */
+body.demo-tour-active .page-content {
+  animation: none !important;
+}
+
+/* Entrée rapide sans translation latérale sur les tiroirs pendant le tour pour synchronisation 0 ms du spotlight. */
+body.demo-tour-active .sheet-panel {
+  animation: tourSheetFade 110ms ease both !important;
+}
+
+@keyframes tourSheetFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Fond assombri mat (~58 %) autour du spotlight et sur la colonne de la sidebar. */
 .demo-tour-blocker {
   position: fixed;
   z-index: 950;
   pointer-events: auto;
-  background: color-mix(in srgb, var(--bg) 54%, transparent);
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
   -webkit-backdrop-filter: blur(1px);
   backdrop-filter: blur(1px);
   transition: background 120ms ease;
@@ -18,6 +37,21 @@ body.demo-tour-active .sheet-backdrop {
 
 .demo-tour-blocker-full {
   inset: 0;
+}
+
+.demo-tour-blocker-sidebar {
+  top: 0;
+  left: 0;
+  width: var(--side-w, 292px);
+  height: 100vh;
+}
+
+.demo-tour-click-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 949;
+  pointer-events: auto;
+  background: transparent;
 }
 
 .demo-tour-ring {
@@ -28,7 +62,11 @@ body.demo-tour-active .sheet-backdrop {
   border: 2px solid var(--accent);
   border-radius: var(--r);
   box-shadow: none;
-  transition: top 110ms ease, left 110ms ease, width 110ms ease, height 110ms ease;
+  transition: top 90ms ease, left 90ms ease, width 90ms ease, height 90ms ease;
+}
+
+.demo-tour-ring.is-instant {
+  transition: none !important;
 }
 
 /* Mise en évidence sobre et matte de l'élément précis à cliquer/saisir quand une action est requise. */
@@ -39,7 +77,8 @@ body.demo-tour-active .sheet-backdrop {
 }
 
 @keyframes tourActionBorder {
-  0%, 100% {
+  0%,
+  100% {
     outline-color: var(--accent);
   }
   50% {
@@ -47,90 +86,205 @@ body.demo-tour-active .sheet-backdrop {
   }
 }
 
-/* Conteneur positionné de la carte tuto : bounding box stricte, zéro débordement */
+/* Retour visuel clair sur les boutons/liens temporairement neutralisés pendant le tour guidé. */
+[data-tour-locked],
+[data-tour-clicks-locked='true'] button,
+[data-tour-clicks-locked='true'] a,
+[data-tour-clicks-locked='true'] [role='button'],
+[data-tour-clicks-locked='true'] .tap,
+[data-tour-clicks-locked='true'] .li,
+[data-tour-clicks-locked='true'] .pcard,
+[data-tour-clicks-locked='true'] .dispo-tile {
+  cursor: not-allowed !important;
+}
+
+[data-tour-locked] {
+  opacity: 0.66;
+}
+
+[data-tour-locked]:hover {
+  opacity: 0.78;
+}
+
+.demo-tour-locked-tip {
+  position: fixed;
+  z-index: 966;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1px solid color-mix(in srgb, var(--border) 60%, var(--text-secondary) 40%);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
+  animation: tourLockedTipIn 130ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.demo-tour-locked-tip.is-above {
+  transform: translate(-50%, -100%);
+}
+
+.demo-tour-locked-tip.is-below {
+  transform: translate(-50%, 0);
+}
+
+.demo-tour-locked-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex-shrink: 0;
+}
+
+@keyframes tourLockedTipIn {
+  from {
+    opacity: 0;
+    margin-top: 3px;
+  }
+  to {
+    opacity: 1;
+    margin-top: 0;
+  }
+}
+
+/* ========== Scène compagnon Grand'Goule + Bulle organique ========== */
+
+/* Desktop (>= 960 px) : ancrage STRICT à l'intérieur de la colonne sidebar gauche (292 px) -> zéro chevauchement. */
 .demo-tour-stage {
   position: fixed;
   z-index: 960;
-  width: min(392px, calc(100vw - 24px));
-  max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 24px);
-  pointer-events: auto;
-  transition: left 140ms cubic-bezier(0.22, 1, 0.36, 1), top 140ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.demo-tour-card {
-  box-sizing: border-box;
-  width: 100%;
-  max-height: calc(100vh - 24px);
-  overflow-y: auto;
-  overflow-x: hidden;
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding: 15px 17px 14px;
-  background: var(--surface-elevated);
-  border: 1.5px solid color-mix(in srgb, var(--border) 62%, var(--text-secondary) 38%);
-  border-radius: 18px;
-  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+  align-items: center;
+  pointer-events: none;
   font-family: var(--font-sans);
   color: var(--text-primary);
-  animation: tourCardIn 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* En-tête de la carte : mascotte Grand'Goule intégrée à l'intérieur avec bounding box stricte */
-.demo-tour-card-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+.demo-tour-stage.is-sidebar {
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(256px, calc(var(--side-w, 292px) - 28px));
+  max-height: calc(100vh - 20px);
 }
 
-.demo-tour-mascot-badge {
+/* Mobile / petit écran sans sidebar (< 960 px) : ancrage compact en bas d'écran. */
+.demo-tour-stage.is-mobile {
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  top: auto;
+  transform: none;
+  width: auto;
+  max-width: 460px;
+  margin: 0 auto;
+  max-height: calc(100vh - 20px);
+}
+
+/* Grand'Goule libre, grande et détourée (sans boîte, sans bordure, sans fond carré). */
+.demo-tour-mascot-stage {
+  position: relative;
+  z-index: 2;
   flex: none;
-  width: 50px;
-  height: 50px;
-  border-radius: 13px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-end;
   justify-content: center;
-  overflow: hidden;
-  contain: layout paint;
-}
-
-.demo-tour-mascot-badge .demo-mascot-avatar {
+  margin-bottom: -10px;
+  pointer-events: none;
   background: transparent;
   border: none;
-  padding: 2px;
-  border-radius: 0;
-  overflow: hidden;
 }
 
-.demo-tour-mascot-badge-lg {
-  width: 58px;
-  height: 58px;
-  border-radius: 15px;
+.demo-tour-stage.is-mobile .demo-tour-mascot-stage {
+  align-self: flex-start;
+  margin-left: 16px;
+  margin-bottom: -10px;
 }
 
-.demo-tour-head-meta {
-  flex: 1;
-  min-width: 0;
+/* Bulle de dialogue organique : coins asymétriques généreusement arrondis + pointe vers Grand'Goule. */
+.demo-tour-bubble {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 9px;
+  padding: 13px 14px 11px;
+  background: var(--surface-elevated);
+  border: 1.5px solid color-mix(in srgb, var(--border) 55%, var(--text-secondary) 45%);
+  border-radius: 26px 22px 28px 20px;
+  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.44);
+  pointer-events: auto;
+  box-sizing: border-box;
+  animation: tourBubbleIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Pointe / queue organique courbée pointant vers la mascotte au-dessus. */
+.demo-tour-bubble-tail {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  overflow: visible;
+}
+
+.demo-tour-stage.is-mobile .demo-tour-bubble-tail {
+  left: 58px;
+  transform: none;
+}
+
+.demo-tour-bubble-tail-fill {
+  fill: var(--surface-elevated);
+}
+
+.demo-tour-bubble-tail-stroke {
+  stroke: color-mix(in srgb, var(--border) 55%, var(--text-secondary) 45%);
+}
+
+.demo-tour-bubble-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.demo-tour-stage.is-sidebar .demo-tour-bubble-body {
+  max-height: calc(100vh - 280px);
+}
+
+.demo-tour-stage.is-mobile .demo-tour-bubble {
+  gap: 8px;
+  padding: 12px 14px 10px;
+  border-radius: 22px 24px 20px 22px;
+}
+
+.demo-tour-stage.is-mobile .demo-tour-bubble-body {
+  max-height: 36vh;
 }
 
 .demo-tour-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .demo-tour-chapter-label {
   margin: 0;
-  font-size: 10.5px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -140,17 +294,17 @@ body.demo-tour-active .sheet-backdrop {
 .demo-tour-topbar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex: none;
 }
 
 .demo-tour-progress {
   flex: none;
   font-variant-numeric: tabular-nums;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--text-secondary);
-  padding: 2px 8px;
+  padding: 2px 7px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -158,13 +312,13 @@ body.demo-tour-active .sheet-backdrop {
 
 .demo-tour-close-btn {
   appearance: none;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 16px;
+  font-size: 15px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -186,11 +340,11 @@ body.demo-tour-active .sheet-backdrop {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 5px;
+  gap: 4px;
 }
 
 .demo-tour-chapter-seg {
-  height: 3.5px;
+  height: 3px;
   border-radius: 999px;
   background: var(--border);
   transition: background 180ms ease;
@@ -207,16 +361,16 @@ body.demo-tour-active .sheet-backdrop {
 .demo-tour-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 16px;
-  line-height: 1.24;
+  font-size: 15px;
+  line-height: 1.22;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .demo-tour-message {
   margin: 0;
-  font-size: 13.2px;
-  line-height: 1.5;
+  font-size: 12.5px;
+  line-height: 1.46;
   color: var(--text-primary);
 }
 
@@ -225,14 +379,14 @@ body.demo-tour-active .sheet-backdrop {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  font-size: 12px;
-  line-height: 1.42;
+  gap: 5px;
+  font-size: 11.6px;
+  line-height: 1.4;
   color: var(--text-secondary);
-  padding: 9px 11px;
+  padding: 8px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   transition: border-color 180ms ease, color 180ms ease;
 }
 
@@ -250,9 +404,9 @@ body.demo-tour-active .sheet-backdrop {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -272,51 +426,79 @@ body.demo-tour-active .sheet-backdrop {
   display: block;
 }
 
-/* Pied de carte : accès direct démo libre + Précédent / Suivant */
+/* Pied de bulle : barre Précédent / Suivant + lien texte discret dessous */
 .demo-tour-footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
-  flex-wrap: wrap;
-}
-
-.demo-tour-skip-btn {
-  appearance: none;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 5px 10px;
-  font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-
-.demo-tour-skip-btn:hover,
-.demo-tour-skip-btn:focus-visible {
-  background: var(--surface);
-  border-color: var(--text-secondary);
-  color: var(--text-primary);
-  outline: none;
+  flex: none;
 }
 
 .demo-tour-nav-btns {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  margin-left: auto;
 }
 
 .demo-tour-nav-btns .btn {
   border-radius: 999px;
+  flex: 1;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
 }
 
-/* Modale Conclusion (mascotte intégrée + 6 badges modules cliquables) */
+.demo-tour-skip-link {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  align-self: center;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.demo-tour-skip-link:hover,
+.demo-tour-skip-link:focus-visible {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  outline: none;
+}
+
+/* Compactage léger sur laptop 14" / hauteur <= 760 px */
+@media (max-height: 760px) and (min-width: 960px) {
+  .demo-tour-bubble {
+    padding: 11px 13px 9px;
+    gap: 7px;
+  }
+  .demo-tour-bubble-body {
+    gap: 6px;
+    max-height: calc(100vh - 236px);
+  }
+  .demo-tour-title {
+    font-size: 14.2px;
+  }
+  .demo-tour-message {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .demo-tour-hint {
+    padding: 6px 9px;
+    font-size: 11.2px;
+  }
+}
+
+/* ========== Modale Conclusion (Grand'Goule libre + badge vert Visite terminée) ========== */
 .demo-tour-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -335,7 +517,7 @@ body.demo-tour-active .sheet-backdrop {
 
 .demo-tour-modal-card {
   width: 100%;
-  max-width: 540px;
+  max-width: 548px;
   max-height: calc(100vh - 36px);
   overflow-y: auto;
   display: flex;
@@ -344,9 +526,9 @@ body.demo-tour-active .sheet-backdrop {
   padding: 22px 24px 24px;
   background: var(--surface);
   border: 1.5px solid color-mix(in srgb, var(--border) 68%, var(--text-secondary) 32%);
-  border-radius: 22px;
+  border-radius: 26px 22px 26px 22px;
   box-shadow: 0 20px 44px rgba(0, 0, 0, 0.42);
-  animation: tourCardIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tourBubbleIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .demo-tour-modal-head {
@@ -355,12 +537,22 @@ body.demo-tour-active .sheet-backdrop {
   gap: 14px;
 }
 
+.demo-tour-modal-mascot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: -8px 0 -4px -6px;
+  background: transparent;
+  border: none;
+}
+
 .demo-tour-modal-head-text {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .demo-tour-modal-kicker {
@@ -368,10 +560,26 @@ body.demo-tour-active .sheet-backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .demo-tour-modal-kicker .eyebrow {
   margin: 0;
+}
+
+.demo-tour-complete-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+  border: 1px solid color-mix(in srgb, var(--ok) 48%, var(--border));
 }
 
 .demo-tour-modal-title {
@@ -479,10 +687,10 @@ body.demo-tour-active .sheet-backdrop {
   border-radius: 999px;
 }
 
-@keyframes tourCardIn {
+@keyframes tourBubbleIn {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.98);
+    transform: translateY(4px) scale(0.985);
   }
   to {
     opacity: 1;
@@ -501,12 +709,14 @@ body.demo-tour-active .sheet-backdrop {
 
 @media (prefers-reduced-motion: reduce) {
   .demo-tour-stage,
-  .demo-tour-card,
+  .demo-tour-bubble,
   .demo-tour-modal-backdrop,
   .demo-tour-modal-card,
-  .demo-tour-action-pulse {
-    animation: none;
-    transition: none;
+  .demo-tour-action-pulse,
+  .demo-tour-locked-tip,
+  body.demo-tour-active .sheet-panel {
+    animation: none !important;
+    transition: none !important;
   }
   .demo-tour-ring,
   .demo-tour-blocker {
@@ -517,7 +727,10 @@ body.demo-tour-active .sheet-backdrop {
 @media (max-width: 679px) {
   .demo-tour-modal-card {
     padding: 18px;
-    border-radius: 18px;
+    border-radius: 20px;
+  }
+  .demo-tour-modal-head {
+    gap: 10px;
   }
   .demo-tour-modal-title {
     font-size: 18px;

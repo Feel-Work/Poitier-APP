@@ -136,7 +136,7 @@ export default function Medical() {
           <p className="eyebrow">Pôle Médical & Discipline · {PROTOCOLE_CARTON_BLEU.referentMedical}</p>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
             <h1 className="page-title">Médical & Cartons</h1>
-            {hasDemoMedical && <DemoBadge label="SIMULATION DÉMO" />}
+            {hasDemoMedical && <DemoBadge label="DONNÉES DÉMO" />}
           </div>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -435,7 +435,7 @@ export default function Medical() {
       )}
       </div>
 
-      <DemoWarningBanner text="Les dossiers marqués « DONNÉE DÉMO » ou « SIMULATION DÉMO » sont des exemples fictifs et ne représentent pas l’état de santé ou disciplinaire réel d’un joueur." />
+      <DemoWarningBanner text="Les dossiers marqués « DONNÉES DÉMO » sont des exemples fictifs et ne représentent pas l’état de santé ou disciplinaire réel d’un joueur." />
 
       {openModal === 'add_injury' && <InjuryFormModal onClose={() => setOpenModal(null)} />}
       {editingInjury && (
@@ -972,7 +972,7 @@ function ConcussionCard({
               >
                 {player?.nomComplet ?? cb.joueurId}
               </button>
-              {cb.isDemo && <DemoBadge label={cb.badge || 'SIMULATION DÉMO'} />}
+              {cb.isDemo && <DemoBadge label="DONNÉES DÉMO" />}
             </div>
             <div className="small muted">
               Tranche {tranche.libelle} ·{' '}

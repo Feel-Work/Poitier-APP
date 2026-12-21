@@ -216,6 +216,8 @@ const PRESETS: [string, SeriesKey[], boolean][] = [
   ['Bien-être (Hooper)', ['rpe', 'sommeil', 'fatigue', 'stress', 'courbatures'], false]
 ]
 
+const DEFAULT_SERIES: SeriesKey[] = PRESETS[0][1]
+
 const PERIODS = [28, 42, 56, 84]
 
 const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length
@@ -448,8 +450,19 @@ export default function LoadChart({
 
   const H = W >= 640 ? 296 : 242
   const [hi, setHi] = useState<number | null>(null)
+  const [hoveredSeries, setHoveredSeries] = useState<SeriesKey | null>(null)
 
   const activeSeries = LOAD_SERIES.filter(s => on.includes(s.k) && seriesAvailability[s.k])
+  const isDefaultSeries =
+    on.length === DEFAULT_SERIES.length && DEFAULT_SERIES.every(k => on.includes(k))
+  const extraSeriesCount = on.filter(k => !DEFAULT_SERIES.includes(k)).length
+  const showResetBtn = extraSeriesCount >= 2 || on.length > DEFAULT_SERIES.length || !isDefaultSeries
+
+  const resetToDefault = () => {
+    setOn([...DEFAULT_SERIES])
+    setShowMeteo(true)
+    setHoveredSeries(null)
+  }
   const axes = AX_ORDER.filter(a => activeSeries.some(s => s.ax === a))
   const leftAxis = axes[0]
   const rightAxis = axes[1]
@@ -577,10 +590,26 @@ export default function LoadChart({
       <details className="lc-pick" open>
         <summary>
           <span>Compose ton graphique</span>
-          <small className="num">
-            {activeSeries.length} courbe{activeSeries.length > 1 ? 's' : ''}
-            {showMeteo && hasMeteoData ? ' · Météo terrain ON' : ''}
-          </small>
+          <span className="lc-pick-meta">
+            <small className="num">
+              {activeSeries.length} courbe{activeSeries.length > 1 ? 's' : ''}
+              {showMeteo && hasMeteoData ? ' · Météo terrain ON' : ''}
+            </small>
+            {showResetBtn && (
+              <button
+                type="button"
+                className="lc-reset-btn"
+                onClick={e => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  resetToDefault()
+                }}
+                title="Revenir à la vue par défaut (Charge du jour, Aiguë, Chronique, Ratio ACWR)"
+              >
+                Réinitialiser
+              </button>
+            )}
+          </span>
         </summary>
         <div className="lc-groups" role="group" aria-label="Courbes et filtres affichés">
           {SERIES_GROUPS.map(grp => {
@@ -612,11 +641,15 @@ export default function LoadChart({
                   {groupSeries.map(s => {
                     const available = seriesAvailability[s.k]
                     const pressed = available && on.includes(s.k)
+                    const isHovered = hoveredSeries === s.k
+                    const isDimmed = hoveredSeries !== null && pressed && !isHovered
                     return (
                       <button
                         key={s.k}
                         type="button"
-                        className={`lc-chip${!available ? ' is-empty' : ''}`}
+                        className={`lc-chip${!available ? ' is-empty' : ''}${
+                          isHovered ? ' is-hovered' : isDimmed ? ' is-dimmed' : ''
+                        }`}
                         disabled={!available}
                         aria-disabled={!available || undefined}
                         aria-pressed={pressed}
@@ -625,7 +658,15 @@ export default function LoadChart({
                             ? s.desc
                             : `${s.label} — Pas de données sur les ${nDays} derniers jours`
                         }
-                        onClick={() => available && toggle(s.k)}
+                        onMouseEnter={() => pressed && setHoveredSeries(s.k)}
+                        onMouseLeave={() => setHoveredSeries(cur => (cur === s.k ? null : cur))}
+                        onFocus={() => pressed && setHoveredSeries(s.k)}
+                        onBlur={() => setHoveredSeries(cur => (cur === s.k ? null : cur))}
+                        onClick={() => {
+                          if (!available) return
+                          if (pressed && hoveredSeries === s.k) setHoveredSeries(null)
+                          toggle(s.k)
+                        }}
                       >
                         <i
                           style={{
@@ -671,7 +712,10 @@ export default function LoadChart({
                 : pickPoint(e.clientX, e.currentTarget)
             }
             onPointerLeave={e => {
-              if (e.pointerType === 'mouse') setHi(null)
+              if (e.pointerType === 'mouse') {
+                setHi(null)
+                setHoveredSeries(null)
+              }
             }}
           >
             {/* Bandeau Météo & État du terrain par jour (en haut + léger voile sur jours lourds/gel) */}
@@ -768,21 +812,31 @@ export default function LoadChart({
             {/* Barres (Charge du jour) */}
             {activeSeries
               .filter(s => s.bar)
-              .map(s =>
-                pts.map((x, i) =>
-                  x.v[s.k] === undefined ? null : (
-                    <rect
-                      key={`${s.k}-${i}`}
-                      x={X(i) - Math.max(1.5, bw * 0.32)}
-                      width={Math.max(3, bw * 0.64)}
-                      y={Y(s.ax, x.v[s.k]!)}
-                      height={Math.max(0, H - B - Y(s.ax, x.v[s.k]!))}
-                      rx={Math.min(3, bw * 0.2)}
-                      className={`lc-bar${hi === i ? ' on' : ''}`}
-                    />
-                  )
+              .map(s => {
+                const isDimmed = hoveredSeries !== null && hoveredSeries !== s.k
+                return (
+                  <g
+                    key={s.k}
+                    className={`lc-series-g${isDimmed ? ' is-dimmed' : ''}`}
+                    onPointerEnter={() => setHoveredSeries(s.k)}
+                    onPointerLeave={() => setHoveredSeries(cur => (cur === s.k ? null : cur))}
+                  >
+                    {pts.map((x, i) =>
+                      x.v[s.k] === undefined ? null : (
+                        <rect
+                          key={`${s.k}-${i}`}
+                          x={X(i) - Math.max(1.5, bw * 0.32)}
+                          width={Math.max(3, bw * 0.64)}
+                          y={Y(s.ax, x.v[s.k]!)}
+                          height={Math.max(0, H - B - Y(s.ax, x.v[s.k]!))}
+                          rx={Math.min(3, bw * 0.2)}
+                          className={`lc-bar${hi === i || hoveredSeries === s.k ? ' on' : ''}`}
+                        />
+                      )
+                    )}
+                  </g>
                 )
-              )}
+              })}
 
             {/* Courbes */}
             {activeSeries
@@ -795,13 +849,28 @@ export default function LoadChart({
                       : `${X(i).toFixed(1)},${Y(s.ax, x.v[s.k]!).toFixed(1)}`
                   )
                   .filter(Boolean)
+                const isHovered = hoveredSeries === s.k
+                const isDimmed = hoveredSeries !== null && !isHovered
                 return (
-                  <g key={s.k}>
+                  <g
+                    key={s.k}
+                    className={`lc-series-g${isHovered ? ' is-hovered' : isDimmed ? ' is-dimmed' : ''}`}
+                    onPointerEnter={() => setHoveredSeries(s.k)}
+                    onPointerLeave={() => setHoveredSeries(cur => (cur === s.k ? null : cur))}
+                  >
+                    <polyline
+                      points={coords.join(' ')}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={12}
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
                     <polyline
                       points={coords.join(' ')}
                       fill="none"
                       stroke={s.color}
-                      strokeWidth={2.2}
+                      strokeWidth={isHovered ? 3.1 : 2.2}
                       strokeDasharray={s.dash}
                       strokeLinejoin="round"
                       strokeLinecap="round"
@@ -813,7 +882,7 @@ export default function LoadChart({
                             key={i}
                             cx={X(i)}
                             cy={Y(s.ax, x.v[s.k]!)}
-                            r={hi === i ? 4 : 2.1}
+                            r={hi === i || isHovered ? 4 : 2.1}
                             fill={s.color}
                           />
                         )
@@ -854,7 +923,7 @@ export default function LoadChart({
                   </span>
                   <small className="num">
                     Terrain : <strong style={{ color: terrainColor(cur.wx.etatTerrain) }}>{cur.wx.etatTerrain}</strong>
-                    {cur.wx.pluieMm > 0 ? ` · ${fmtDec(cur.wx.pluieMm, 1)} mm` : ''} · Vent {cur.wx.ventKmh} km/h
+                    {' · '}Précipitations {fmtDec(cur.wx.pluieMm, 1)} mm · Vent {cur.wx.ventKmh} km/h
                   </small>
                 </div>
               )}
@@ -867,7 +936,16 @@ export default function LoadChart({
 
               {activeSeries.map(s =>
                 cur.v[s.k] === undefined ? null : (
-                  <span key={s.k}>
+                  <span
+                    key={s.k}
+                    style={
+                      hoveredSeries && hoveredSeries !== s.k
+                        ? { opacity: 0.42 }
+                        : hoveredSeries === s.k
+                        ? { color: 'var(--text-primary)', fontWeight: 600 }
+                        : undefined
+                    }
+                  >
                     <i style={{ background: s.color }} />
                     {s.label}
                     <b className="num">

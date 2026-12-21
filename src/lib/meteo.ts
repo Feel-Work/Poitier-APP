@@ -126,14 +126,48 @@ function evaluateEveningSlot(hours: MeteoHour[], dateIso: string): {
   }
 }
 
-const CACHE_KEY = 'spr.meteo.poitiers.v2'
+const CACHE_KEY = 'spr.meteo.poitiers.v3'
+
+function isWetKind(kind: WeatherKind): boolean {
+  return kind === 'rain' || kind === 'storm' || kind === 'snow'
+}
+
+/**
+ * Garantit une cohérence stricte entre le libellé météo et les précipitations :
+ * - Tout libellé annonçant de la pluie / averses / bruine / orage a strictement pluieMm > 0.0 mm.
+ * - Inversement, 0,0 mm ne correspond qu'à un temps sec (Ciel dégagé, Nuageux, Couvert, Brouillard).
+ */
+function normalizeWeatherCoherence(
+  rawCode: number,
+  rawPluieMm: number
+): { code: number; pluieMm: number; libelle: string; kind: WeatherKind } {
+  const safeRain = Number.isFinite(rawPluieMm) ? Math.max(0, rawPluieMm) : 0
+  const roundedRain = Math.round(safeRain * 10) / 10
+  const rawInfo = meteoInfo(rawCode)
+
+  if (roundedRain <= 0) {
+    // Aucun cumul mesurable : force un libellé strictement sec (jamais « Pluie faible » à 0,0 mm).
+    const dryCode = isWetKind(rawInfo.kind) ? 3 : rawCode
+    const dryInfo = meteoInfo(dryCode)
+    return { code: dryCode, pluieMm: 0, libelle: dryInfo.libelle, kind: dryInfo.kind }
+  }
+
+  // Précipitations > 0,0 mm : garantit un libellé pluvieux cohérent.
+  if (!isWetKind(rawInfo.kind)) {
+    const wetCode = roundedRain >= 4 ? 63 : roundedRain >= 1.2 ? 61 : 51
+    const wetInfo = meteoInfo(wetCode)
+    return { code: wetCode, pluieMm: roundedRain, libelle: wetInfo.libelle, kind: wetInfo.kind }
+  }
+
+  return { code: rawCode, pluieMm: roundedRain, libelle: rawInfo.libelle, kind: rawInfo.kind }
+}
 
 export function fallbackMeteo(): MeteoPoitiers {
   const base = todayIso()
   const presets = [
     { code: 2, tmin: 7, tmax: 12, rain: 0, wind: 14, gust: 26, hum: 74, uv: 1 },
     { code: 61, tmin: 6, tmax: 11, rain: 2.1, wind: 18, gust: 34, hum: 82, uv: 1 },
-    { code: 3, tmin: 6, tmax: 10, rain: 0.2, wind: 16, gust: 28, hum: 79, uv: 1 },
+    { code: 3, tmin: 6, tmax: 10, rain: 0, wind: 16, gust: 28, hum: 79, uv: 1 },
     { code: 0, tmin: 5, tmax: 12, rain: 0, wind: 11, gust: 21, hum: 68, uv: 2 }
   ]
 
@@ -226,7 +260,6 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
     if (!cur || !daily?.time?.length) return fallbackMeteo()
 
     const curCode = Number(cur.weather_code ?? 0)
-    const curInfo = meteoInfo(curCode)
 
     // Regroupe les heures par date YYYY-MM-DD
     const hoursByDate = new Map<string, MeteoHour[]>()
@@ -253,8 +286,9 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
     }
 
     const days: MeteoDay[] = (daily.time as string[]).slice(0, 4).map((date, idx) => {
-      const code = Number(daily.weather_code?.[idx] ?? 0)
-      const info = meteoInfo(code)
+      const rawCode = Number(daily.weather_code?.[idx] ?? 0)
+      const rawRain = Number(daily.precipitation_sum?.[idx] ?? 0)
+      const norm = normalizeWeatherCoherence(rawCode, rawRain)
       const hours = hoursByDate.get(date) ?? []
       const avgHum = hours.length
         ? Math.round(hours.reduce((s, h) => s + h.humidityPct, 0) / hours.length)
@@ -269,21 +303,22 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
           idx === 0
             ? Math.round(Number(cur.apparent_temperature ?? cur.temperature_2m ?? 0))
             : Math.round(Number(daily.apparent_temperature_max?.[idx] ?? daily.temperature_2m_max?.[idx] ?? 0)),
-        pluieMm: Math.round(Number(daily.precipitation_sum?.[idx] ?? 0) * 10) / 10,
+        pluieMm: norm.pluieMm,
         ventKmh: Math.round(Number(daily.wind_speed_10m_max?.[idx] ?? 0)),
         rafalesKmh: Math.round(Number(daily.wind_gusts_10m_max?.[idx] ?? 0)),
         humiditePct: idx === 0 ? Math.round(Number(cur.relative_humidity_2m ?? avgHum)) : avgHum,
         uvMax: Math.round(Number(daily.uv_index_max?.[idx] ?? 1) * 10) / 10,
-        code,
-        kind: info.kind,
-        libelle: info.libelle,
+        code: norm.code,
+        kind: norm.kind,
+        libelle: norm.libelle,
         ...ev,
         hours
       }
     })
 
     const curTemp = Math.round(Number(cur.temperature_2m ?? 0))
-    const curPluie = Math.round(Number(cur.precipitation ?? 0) * 10) / 10
+    const curNorm = normalizeWeatherCoherence(curCode, Number(cur.precipitation ?? 0))
+    const curPluie = curNorm.pluieMm
     const curVent = Math.round(Number(cur.wind_speed_10m ?? 0))
     const curRaf = Math.round(Number(cur.wind_gusts_10m ?? 0))
     const gazon = evaluateGazonNaturel(curTemp, curPluie, curVent, curRaf)
@@ -297,9 +332,9 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
       rafalesKmh: curRaf,
       pluieMm: curPluie,
       humiditePct: Math.round(Number(cur.relative_humidity_2m ?? 0)),
-      codeMeteo: curCode,
-      kind: curInfo.kind,
-      libelle: curInfo.libelle,
+      codeMeteo: curNorm.code,
+      kind: curNorm.kind,
+      libelle: curNorm.libelle,
       ...gazon,
       days
     }
@@ -317,7 +352,7 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
 
 // ---------- Historique météo quotidien Poitiers (90 derniers jours) pour le Graphique de charge ----------
 
-const HISTORY_CACHE_KEY = 'spr.meteo.history.poitiers.v1'
+const HISTORY_CACHE_KEY = 'spr.meteo.history.poitiers.v2'
 
 function dateHash(iso: string): number {
   let h = 2166136261
@@ -349,38 +384,41 @@ export function fallbackMeteoHistory(refDate = todayIso(), pastDays = 92): Recor
 
     const rainRoll = (h >> 4) % 10
     const isWinter = m <= 2 || m >= 10
-    let code = 2
-    let pluieMm = 0
+    let rawCode = 2
+    let rawPluieMm = 0
     if (rainRoll === 0 || (isWinter && rainRoll === 1)) {
-      code = 63
-      pluieMm = Math.round((4 + ((h >> 8) % 90) / 10) * 10) / 10
-    } else if (rainRoll <= 3) {
-      code = 61
-      pluieMm = Math.round((0.6 + ((h >> 8) % 24) / 10) * 10) / 10
+      rawCode = 63
+      rawPluieMm = Math.round((4.0 + ((h >> 8) % 46) / 10) * 10) / 10 // 4,0 à 8,5 mm
+    } else if (rainRoll === 2) {
+      rawCode = 80
+      rawPluieMm = Math.round((2.2 + ((h >> 8) % 34) / 10) * 10) / 10 // 2,2 à 5,5 mm
+    } else if (rainRoll === 3) {
+      rawCode = 61
+      rawPluieMm = Math.round((1.4 + ((h >> 8) % 18) / 10) * 10) / 10 // 1,4 à 3,1 mm
     } else if (rainRoll <= 5) {
-      code = 3
+      rawCode = 3
     } else if (rainRoll === 6 && isWinter) {
-      code = 45
+      rawCode = 45
     } else {
-      code = 1
+      rawCode = 1
     }
 
+    const norm = normalizeWeatherCoherence(rawCode, rawPluieMm)
     const ventKmh = 10 + ((h >> 12) % 24)
     const rafalesKmh = ventKmh + 10 + ((h >> 16) % 16)
-    const info = meteoInfo(code)
-    const gazon = evaluateGazonNaturel(tmin <= 1 ? tmin : tmean, pluieMm, ventKmh, rafalesKmh)
+    const gazon = evaluateGazonNaturel(tmin <= 1 ? tmin : tmean, norm.pluieMm, ventKmh, rafalesKmh)
 
     map[date] = {
       date,
       tmin,
       tmax,
       tmean,
-      pluieMm,
+      pluieMm: norm.pluieMm,
       ventKmh,
       rafalesKmh,
-      code,
-      kind: info.kind,
-      libelle: info.libelle,
+      code: norm.code,
+      kind: norm.kind,
+      libelle: norm.libelle,
       etatTerrain: gazon.etatTerrain
     }
   }
@@ -421,27 +459,27 @@ export async function fetchPoitiersMeteoHistory(
     const map: Record<string, MeteoHistoryDay> = fallbackMeteoHistory(refDate, pastDays)
     for (let i = 0; i < daily.time.length; i++) {
       const date = String(daily.time[i])
-      const code = Number(daily.weather_code?.[i] ?? 2)
+      const rawCode = Number(daily.weather_code?.[i] ?? 2)
       const tmin = Math.round(Number(daily.temperature_2m_min?.[i] ?? 5))
       const tmax = Math.round(Number(daily.temperature_2m_max?.[i] ?? 12))
       const tmean = Math.round(((tmin + tmax) / 2) * 10) / 10
-      const pluieMm = Math.round(Number(daily.precipitation_sum?.[i] ?? 0) * 10) / 10
+      const rawRain = Number(daily.precipitation_sum?.[i] ?? 0)
+      const norm = normalizeWeatherCoherence(rawCode, rawRain)
       const ventKmh = Math.round(Number(daily.wind_speed_10m_max?.[i] ?? 14))
       const rafalesKmh = Math.round(Number(daily.wind_gusts_10m_max?.[i] ?? 24))
-      const info = meteoInfo(code)
-      const gazon = evaluateGazonNaturel(tmin <= 1 ? tmin : tmean, pluieMm, ventKmh, rafalesKmh)
+      const gazon = evaluateGazonNaturel(tmin <= 1 ? tmin : tmean, norm.pluieMm, ventKmh, rafalesKmh)
 
       map[date] = {
         date,
         tmin,
         tmax,
         tmean,
-        pluieMm,
+        pluieMm: norm.pluieMm,
         ventKmh,
         rafalesKmh,
-        code,
-        kind: info.kind,
-        libelle: info.libelle,
+        code: norm.code,
+        kind: norm.kind,
+        libelle: norm.libelle,
         etatTerrain: gazon.etatTerrain
       }
     }
