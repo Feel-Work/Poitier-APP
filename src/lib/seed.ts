@@ -279,6 +279,94 @@ export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: S
   return { wellness, srpe }
 }
 
+/**
+ * Génère un historique réaliste et cohérent (28 jours complets + amorce 7 jours pour stabiliser l'ACWR)
+ * pour une recrue créée en mode démo : séances sRPE (Terrain / Physique / Match / Récupération)
+ * et bien-être Hooper (Sommeil, Fatigue, Stress, Courbatures) prêts pour le graphique multi-courbes.
+ */
+export function buildDemoRecruitHistory(
+  playerId: string,
+  refDate = todayIso()
+): { wellness: WellnessEntry[]; srpe: SrpeEntry[] } {
+  const srpe: SrpeEntry[] = []
+  const wellness: WellnessEntry[] = []
+
+  const schedule: Record<number, { type: TypeSeanceSrpe; baseRpe: number; baseMin: number; note: string }> = {
+    2: { type: 'Terrain', baseRpe: 6.5, baseMin: 80, note: 'Entraînement collectif terrain' },
+    4: { type: 'Terrain', baseRpe: 7, baseMin: 75, note: 'Opposition dirigée & conquête' },
+    5: { type: 'Physique terrain', baseRpe: 5.5, baseMin: 55, note: 'Vitesse & mise en place' },
+    0: { type: 'Match', baseRpe: 8, baseMin: 75, note: 'Match de championnat' }
+  }
+
+  // 35 jours (offset 34 → 0) : 7 jours d'amorce + 28 jours affichés complets avec ACWR, monotonie et contrainte continus
+  for (let offset = 34; offset >= 0; offset--) {
+    const d = addDays(refDate, -offset)
+    const dow = new Date(`${d}T12:00:00`).getDay()
+    const seed = deterministicHash(`recruit-${playerId}-${d}`)
+    const weekFactor = offset <= 6 ? 1.06 : offset <= 13 ? 1.0 : offset <= 20 ? 0.96 : 1.02
+
+    const slot =
+      schedule[dow] ??
+      (dow === 1 && offset % 14 < 7
+        ? { type: 'Récupération' as TypeSeanceSrpe, baseRpe: 3, baseMin: 40, note: 'Récupération active post-match' }
+        : offset === 0
+        ? { type: 'Terrain' as TypeSeanceSrpe, baseRpe: 6.5, baseMin: 70, note: 'Séance terrain du jour' }
+        : null)
+
+    if (slot) {
+      const rpeJitter = ((seed % 3) - 1) * 0.5
+      const minJitter = ((seed % 5) - 2) * 5
+      const rpe = Math.round(Math.max(2, Math.min(9.5, (slot.baseRpe + rpeJitter) * weekFactor)) * 2) / 2
+      const dureeMin = Math.max(30, Math.min(100, slot.baseMin + minJitter))
+      const chargeUA = Math.round(rpe * dureeMin)
+      srpe.push({
+        id: `demo-recruit-srpe-${playerId}-${d}`,
+        joueurId: playerId,
+        date: d,
+        typeSeance: slot.type,
+        rpe,
+        dureeMin,
+        chargeUA,
+        note: slot.note,
+        isDemo: true
+      })
+    }
+
+    // Indice de Hooper cohérent sur les 28 derniers jours (5 jours / semaine + aujourd'hui)
+    if (offset <= 27 && (dow === 0 || dow === 1 || dow === 2 || dow === 4 || dow === 5 || offset === 0)) {
+      const postMatch = dow === 1
+      const preMatch = dow === 5
+      const matchDay = dow === 0
+
+      const clamp7 = (v: number) => Math.max(1, Math.min(7, Math.round(v)))
+      const j1 = (seed % 3) - 1 // -1, 0, +1
+      const j2 = ((seed >> 3) % 3) - 1
+      const j3 = ((seed >> 6) % 2) // 0, +1
+
+      const sommeil = clamp7((postMatch ? 3 : matchDay ? 3 : 2) + j1)
+      const fatigue = clamp7((postMatch ? 5 : dow === 4 ? 4 : matchDay ? 3 : 2) + j2)
+      const stress = clamp7((matchDay ? 4 : preMatch ? 3 : 2) + j3)
+      const courbatures = clamp7((postMatch ? 5 : dow === 2 ? 3 : dow === 4 ? 3 : 2) + j1)
+      const total = sommeil + fatigue + stress + courbatures
+
+      wellness.push({
+        id: `demo-recruit-well-${playerId}-${d}`,
+        joueurId: playerId,
+        date: d,
+        sommeil,
+        fatigue,
+        stress,
+        courbatures,
+        total,
+        note: 'Suivi bien-être pré-séance',
+        isDemo: true
+      })
+    }
+  }
+
+  return { wellness, srpe }
+}
+
 export function buildDemoDisciplineCards(): DisciplineCardRecord[] {
   const f3Players = PLAYERS_SEED.filter(p => p.equipePrincipaleId === 'team-f3')
   const f2fPlayers = PLAYERS_SEED.filter(p => p.equipePrincipaleId === 'team-f2f')

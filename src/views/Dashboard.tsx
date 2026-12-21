@@ -120,9 +120,14 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                 ? `${activeTeam.competition} · ${activeTeam.poule} · Format ${activeTeam.format}`
                 : `${CLUB_INFO.nom} · 4 équipes actives · Saison ${META_INFO.saison}`}
             </p>
-            <h1 className="page-title">
-              {activeTeam ? activeTeam.nom : 'Tableau de bord'}
-            </h1>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+              <h1 className="page-title">
+                {activeTeam ? activeTeam.nom : 'Tableau de bord'}
+              </h1>
+              {(hooperHasDemo || srpeHasDemo || testsHasDemo || activeConcussions.some(c => c.isDemo) || activeInjuries.some(i => i.isDemo)) && (
+                <DemoBadge label="DONNÉES DÉMO" />
+              )}
+            </div>
           </div>
 
           <div className="row" style={{ flexWrap: 'wrap' }}>
@@ -184,7 +189,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
       </section>
 
       {/* Grille 2 colonnes ergonomique */}
-      <div className="d-grid">
+      <div className="d-grid" data-tour="dashboard-pilotage">
         {/* Colonne gauche : Prochain match + Disponibilité Hero + Alertes actives conditionnelles */}
         <div className="d-col">
           {/* Carte Prochain match (vraie date pour F3, sinon bilan réel + mention FFR / Oval-e) */}
@@ -287,7 +292,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                         </span>
                       </span>
                       <span className="li-end">
-                        {cb.isDemo && <DemoBadge label={cb.badge || 'SIMULATION DÉMO'} />}
                         <span className="pill blue">P{cb.palierActuel}/6</span>
                         <Icon name="chevr" size={14} />
                       </span>
@@ -309,7 +313,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                         </span>
                       </span>
                       <span className="li-end">
-                        {inj.isDemo && <DemoBadge label={inj.badge || 'DONNÉE DÉMO'} />}
                         <span className={`pill ${st === 'Reprise aménagée' ? 'warn' : 'bad'}`}>{inj.phase}</span>
                         <Icon name="chevr" size={14} />
                       </span>
@@ -329,7 +332,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                       </span>
                     </span>
                     <span className="li-end">
-                      {load.isDemo && <DemoBadge label="DONNÉE DÉMO" />}
                       <span className={`pill ${load.hooperEval?.isAlert || load.zone === 'sur_risque' ? 'bad' : 'warn'}`}>
                         Charge
                       </span>
@@ -350,7 +352,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                 <Ring value={hooperAnswered / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--primary)">
                   <span className="num">{hooperAnswered}</span>
                 </Ring>
-                {hooperHasDemo && <DemoBadge label="DÉMO" />}
               </div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>Bien-être</div>
@@ -363,7 +364,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                 <Ring value={srpeTracked / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--ok)">
                   <span className="num">{srpeTracked}</span>
                 </Ring>
-                {srpeHasDemo && <DemoBadge label="DÉMO" />}
               </div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>Charge sRPE</div>
@@ -376,7 +376,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                 <Ring value={testedUnique / Math.max(1, scoped.length)} size={50} stroke={5} color="var(--blue)">
                   <span className="num">{testedUnique}</span>
                 </Ring>
-                {testsHasDemo && <DemoBadge label="DÉMO" />}
               </div>
               <div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>Tests terrain</div>
@@ -453,7 +452,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                           <div className="pcard-nm">{p.nomComplet}</div>
                           <div className="small muted">{p.poste}</div>
                         </div>
-                        {cb.isDemo && <DemoBadge label={cb.badge || 'SIMULATION DÉMO'} />}
                       </div>
                       <div className="small">Protocole Carton Bleu FFR · Palier {cb.palierActuel}/6</div>
                       <div className="track">
@@ -485,7 +483,6 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
                           <div className="pcard-nm">{p.nomComplet}</div>
                           <div className="small muted">{p.poste}</div>
                         </div>
-                        {inj.isDemo && <DemoBadge label={inj.badge || 'DONNÉE DÉMO'} />}
                       </div>
                       <div className="small">
                         {inj.zoneAnatomique} · {inj.type}

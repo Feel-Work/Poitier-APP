@@ -35,8 +35,11 @@ type SeriesKey =
 
 type AxisKind = 'ua' | 'ratio' | 'rpe' | 'strain' | 'min' | 'well' | 'temp' | 'rain'
 
+type SeriesGroup = 'charge' | 'hooper' | 'meteo'
+
 interface SeriesDef {
   k: SeriesKey
+  group: SeriesGroup
   label: string
   color: string
   ax: AxisKind
@@ -50,6 +53,7 @@ interface SeriesDef {
 export const LOAD_SERIES: SeriesDef[] = [
   {
     k: 'load',
+    group: 'charge',
     label: 'Charge du jour',
     color: 'var(--text-secondary)',
     ax: 'ua',
@@ -60,6 +64,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'acute',
+    group: 'charge',
     label: 'Aiguë',
     color: 'var(--captain)',
     ax: 'ua',
@@ -69,6 +74,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'chronic',
+    group: 'charge',
     label: 'Chronique',
     color: 'var(--under)',
     ax: 'ua',
@@ -78,7 +84,8 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'acwr',
-    label: 'Ratio aiguë / chronique',
+    group: 'charge',
+    label: 'Ratio ACWR',
     color: 'var(--ok)',
     ax: 'ratio',
     unit: '',
@@ -87,6 +94,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'rpe',
+    group: 'charge',
     label: 'RPE',
     color: 'var(--warn)',
     ax: 'rpe',
@@ -96,6 +104,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'duree',
+    group: 'charge',
     label: 'Durée',
     color: 'var(--text-secondary)',
     ax: 'min',
@@ -106,6 +115,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'monotony',
+    group: 'charge',
     label: 'Monotonie',
     color: 'var(--blue-ink)',
     ax: 'ratio',
@@ -115,6 +125,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'strain',
+    group: 'charge',
     label: 'Contrainte',
     color: 'var(--bad)',
     ax: 'strain',
@@ -124,6 +135,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'sommeil',
+    group: 'hooper',
     label: 'Sommeil',
     color: 'var(--under)',
     ax: 'well',
@@ -134,6 +146,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'fatigue',
+    group: 'hooper',
     label: 'Fatigue',
     color: 'var(--primary)',
     ax: 'well',
@@ -144,6 +157,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'stress',
+    group: 'hooper',
     label: 'Stress',
     color: 'var(--captain)',
     ax: 'well',
@@ -154,6 +168,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'courbatures',
+    group: 'hooper',
     label: 'Courbatures',
     color: 'var(--warn)',
     ax: 'well',
@@ -164,6 +179,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'temp',
+    group: 'meteo',
     label: 'Température',
     color: '#F97316',
     ax: 'temp',
@@ -174,6 +190,7 @@ export const LOAD_SERIES: SeriesDef[] = [
   },
   {
     k: 'pluie',
+    group: 'meteo',
     label: 'Pluie',
     color: 'var(--blue-ink)',
     ax: 'rain',
@@ -181,6 +198,12 @@ export const LOAD_SERIES: SeriesDef[] = [
     nd: 1,
     desc: 'Précipitations quotidiennes à Poitiers (mm)'
   }
+]
+
+const SERIES_GROUPS: { id: SeriesGroup; label: string }[] = [
+  { id: 'charge', label: 'Charge' },
+  { id: 'hooper', label: 'Bien-être / Hooper' },
+  { id: 'meteo', label: 'Contexte / Météo' }
 ]
 
 const AX_ORDER: AxisKind[] = ['ua', 'ratio', 'rpe', 'temp', 'rain', 'strain', 'min', 'well']
@@ -355,7 +378,7 @@ export default function LoadChart({
     return saved === null ? true : saved === '1'
   })
 
-  const [ownPeriod, setOwnPeriod] = useState(() => Number(storeLocal(`${storageKey}-j`)) || 42)
+  const [ownPeriod, setOwnPeriod] = useState(() => Number(storeLocal(`${storageKey}-j`)) || 28)
   const nDays = period ?? ownPeriod
 
   // Historique météo Poitiers (fallback immédiat puis mise à jour Open-Meteo)
@@ -399,6 +422,16 @@ export default function LoadChart({
     [entries, wellness, players, days, zero, meteoByDate]
   )
 
+  const seriesAvailability = useMemo(() => {
+    const avail = {} as Record<SeriesKey, boolean>
+    for (const s of LOAD_SERIES) {
+      avail[s.k] = pts.some(x => x.v[s.k] !== undefined)
+    }
+    return avail
+  }, [pts])
+
+  const hasMeteoData = useMemo(() => pts.some(x => x.wx !== null), [pts])
+
   const hasData = pts.some(x => x.n > 0)
 
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -416,7 +449,7 @@ export default function LoadChart({
   const H = W >= 640 ? 296 : 242
   const [hi, setHi] = useState<number | null>(null)
 
-  const activeSeries = LOAD_SERIES.filter(s => on.includes(s.k))
+  const activeSeries = LOAD_SERIES.filter(s => on.includes(s.k) && seriesAvailability[s.k])
   const axes = AX_ORDER.filter(a => activeSeries.some(s => s.ax === a))
   const leftAxis = axes[0]
   const rightAxis = axes[1]
@@ -540,46 +573,76 @@ export default function LoadChart({
         )}
       </div>
 
-      {/* Sélecteur composable des courbes + Météo & État du terrain */}
+      {/* Sélecteur composable des courbes regroupé par catégorie (Charge, Bien-être / Hooper, Contexte / Météo) */}
       <details className="lc-pick" open>
         <summary>
           <span>Compose ton graphique</span>
           <small className="num">
             {activeSeries.length} courbe{activeSeries.length > 1 ? 's' : ''}
-            {showMeteo ? ' · Météo terrain ON' : ''}
+            {showMeteo && hasMeteoData ? ' · Météo terrain ON' : ''}
           </small>
         </summary>
-        <div className="lc-series" role="group" aria-label="Courbes et filtres affichés">
-          <button
-            type="button"
-            className="lc-chip"
-            aria-pressed={showMeteo}
-            title="Affiche l’état du terrain (sec, souple, humide/lourd, gel) et la météo quotidienne Poitiers sur chaque jour"
-            onClick={() => setShowMeteo(m => !m)}
-          >
-            <i style={{ background: 'var(--blue-ink)', borderRadius: 3, height: 8 }} />
-            Météo &amp; État terrain
-          </button>
+        <div className="lc-groups" role="group" aria-label="Courbes et filtres affichés">
+          {SERIES_GROUPS.map(grp => {
+            const groupSeries = LOAD_SERIES.filter(s => s.group === grp.id)
+            return (
+              <div key={grp.id} className="lc-group">
+                <span className="lc-group-label">{grp.label}</span>
+                <div className="lc-series">
+                  {grp.id === 'meteo' && (
+                    <button
+                      type="button"
+                      className={`lc-chip${!hasMeteoData ? ' is-empty' : ''}`}
+                      disabled={!hasMeteoData}
+                      aria-disabled={!hasMeteoData || undefined}
+                      aria-pressed={hasMeteoData && showMeteo}
+                      title={
+                        hasMeteoData
+                          ? 'Affiche l’état du terrain (sec, souple, humide/lourd, gel) et la météo quotidienne Poitiers sur chaque jour'
+                          : 'Météo & État terrain — Pas de données sur la période'
+                      }
+                      onClick={() => hasMeteoData && setShowMeteo(m => !m)}
+                    >
+                      <i style={{ background: 'var(--blue-ink)', borderRadius: 3, height: 8 }} />
+                      <span>État terrain</span>
+                      {!hasMeteoData && <small className="lc-empty-tag">Pas de données</small>}
+                    </button>
+                  )}
 
-          {LOAD_SERIES.map(s => (
-            <button
-              key={s.k}
-              type="button"
-              className="lc-chip"
-              aria-pressed={on.includes(s.k)}
-              title={s.desc}
-              onClick={() => toggle(s.k)}
-            >
-              <i
-                style={{
-                  background: s.color,
-                  borderRadius: s.bar ? 2 : 3,
-                  height: s.bar ? 10 : 3
-                }}
-              />
-              {s.label}
-            </button>
-          ))}
+                  {groupSeries.map(s => {
+                    const available = seriesAvailability[s.k]
+                    const pressed = available && on.includes(s.k)
+                    return (
+                      <button
+                        key={s.k}
+                        type="button"
+                        className={`lc-chip${!available ? ' is-empty' : ''}`}
+                        disabled={!available}
+                        aria-disabled={!available || undefined}
+                        aria-pressed={pressed}
+                        title={
+                          available
+                            ? s.desc
+                            : `${s.label} — Pas de données sur les ${nDays} derniers jours`
+                        }
+                        onClick={() => available && toggle(s.k)}
+                      >
+                        <i
+                          style={{
+                            background: s.color,
+                            borderRadius: s.bar ? 2 : 3,
+                            height: s.bar ? 10 : 3
+                          }}
+                        />
+                        <span>{s.label}</span>
+                        {!available && <small className="lc-empty-tag">Pas de données</small>}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })}
         </div>
       </details>
 

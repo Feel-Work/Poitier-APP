@@ -9,6 +9,8 @@ export type TourActionName =
   | 'nav_tests_clicked'
   | 'tests_entry_opened'
   | 'tests_entry_typed'
+  | 'tests_bronco_valid'
+  | 'tests_bronco_invalid'
   | 'tests_compare_opened'
   | 'export_triggered'
   | 'rpe_wellness_submitted'
@@ -25,6 +27,8 @@ const VALID_ACTIONS = new Set<string>([
   'nav_tests_clicked',
   'tests_entry_opened',
   'tests_entry_typed',
+  'tests_bronco_valid',
+  'tests_bronco_invalid',
   'tests_compare_opened',
   'export_triggered',
   'rpe_wellness_submitted',
@@ -133,7 +137,7 @@ export function waitForElement(selector: string, timeoutMs = 4000): Promise<Elem
       });
     }
 
-    const pollId = window.setInterval(check, 120);
+    const pollId = window.setInterval(check, 50);
     const timerId = window.setTimeout(() => {
       finish(findRenderedElement(selector));
     }, timeoutMs);

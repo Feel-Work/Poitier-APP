@@ -5,6 +5,8 @@
 import { useMemo, useState } from 'react'
 import { Avatar, DemoBadge, DemoWarningBanner, Fold, Icon, Seg, Sheet } from '../components/ui'
 import { fmtDateShort, nf, TEAM_SHORT, todayIso } from '../constants'
+import { isDemoMode } from '../demo/demoConfig'
+import { useDemoSession } from '../demo/demoSession'
 import { emitTourAction } from '../demo/tourEvents'
 import {
   broncoTargetFor,
@@ -14,6 +16,7 @@ import {
   compareMetric,
   formatBronco,
   getBroncoBenchmarks,
+  isValidBroncoFormat,
   parseBroncoInput,
   sprint10mTargetFor
 } from '../lib/calc'
@@ -111,13 +114,22 @@ export default function PhysicalTests() {
 
   const scopeLabel = teamScope === 'all' ? 'Tout le club' : TEAM_SHORT[teamScope]
   const isWomenScope = teamScope === 'team-f2f' || teamScope === 'team-fregx'
+  const demoSession = useDemoSession()
+  const isTourActive = isDemoMode && demoSession.active && demoSession.status === 'tutorial'
+  const hasDemoTests = useMemo(
+    () => campaigns.some(c => c.isDemo) || allCampResults.some(r => r.isDemo),
+    [campaigns, allCampResults]
+  )
 
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="page-header">
         <div>
           <p className="eyebrow">Protocole terrain SPR · 6 tests terrain uniquement</p>
-          <h1 className="page-title">Tests physiques</h1>
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="page-title">Tests physiques</h1>
+            {hasDemoTests && <DemoBadge label="DONNÉES DÉMO" />}
+          </div>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <div className="row" data-tour="tests-export-group" style={{ gap: 8 }}>
@@ -185,7 +197,6 @@ export default function PhysicalTests() {
             {campaigns.map(c => (
               <option key={c.id} value={c.id}>
                 {c.nom} · {fmtDateShort(c.date)}
-                {c.isDemo ? ' (DONNÉE DÉMO)' : ''}
               </option>
             ))}
           </select>
@@ -248,7 +259,6 @@ export default function PhysicalTests() {
               <LineSummaryCard
                 title="Moyenne Avants"
                 results={avantsRes}
-                isDemo={activeCampaign?.isDemo}
                 broncoBench={
                   isWomenScope
                     ? getBroncoBenchmarks().litteratureFemmes.Avant
@@ -259,7 +269,6 @@ export default function PhysicalTests() {
               <LineSummaryCard
                 title="Moyenne Trois-quarts"
                 results={backsRes}
-                isDemo={activeCampaign?.isDemo}
                 broncoBench={
                   isWomenScope
                     ? getBroncoBenchmarks().litteratureFemmes['Trois-quarts']
@@ -280,7 +289,7 @@ export default function PhysicalTests() {
               </div>
             </div>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" data-tour="tests-board-table">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -315,7 +324,6 @@ export default function PhysicalTests() {
                             <div>
                               <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                                 <strong>{p?.nomComplet ?? r.joueurId}</strong>
-                                {r.isDemo && <DemoBadge label={r.badge || 'DONNÉE DÉMO'} />}
                               </div>
                               <div className="small muted">
                                 {p ? `${p.ligne} · ${p.poste}` : ''}
@@ -390,6 +398,15 @@ export default function PhysicalTests() {
         <CampaignComparisonView
           scopeLabel={scopeLabel}
           isWomenScope={isWomenScope}
+          disableRowNavigate={isTourActive}
+          onExportCsv={() => {
+            emitTourAction('export_triggered')
+            exportTestsCsv(campResults, players, activeCampaign?.nom ?? 'campagne')
+          }}
+          onExportPdf={() => {
+            emitTourAction('export_triggered')
+            exportTestsPdf(campResults, players, activeCampaign?.nom ?? 'Campagne')
+          }}
           onSelectPlayer={pid => {
             setSelectedPid(pid)
             setSubTab('player')
@@ -410,7 +427,7 @@ export default function PhysicalTests() {
         />
       )}
 
-      <DemoWarningBanner text="Les campagnes Pré-saison Août 2026 et Mi-saison Décembre 2026 marquées « DONNÉE DÉMO » contiennent des résultats simulés ; toute nouvelle saisie est enregistrée directement dans Supabase." />
+      <DemoWarningBanner text="Les campagnes Pré-saison Août 2026 et Mi-saison Décembre 2026 contiennent des résultats de démonstration ; toute nouvelle saisie est intégrée au suivi terrain du club." />
 
       {newCampOpen && (
         <NewCampaignModal
@@ -428,13 +445,11 @@ export default function PhysicalTests() {
 function LineSummaryCard({
   title,
   results,
-  isDemo,
   broncoBench,
   sprint10Bench
 }: {
   title: string
   results: TestResult[]
-  isDemo?: boolean
   broncoBench: string
   sprint10Bench: string
 }) {
@@ -449,7 +464,6 @@ function LineSummaryCard({
         <strong>
           {title} <span className="muted num">({results.length})</span>
         </strong>
-        {isDemo && <DemoBadge label="DONNÉE DÉMO" />}
       </div>
       <div className="form-grid cols-2 small num">
         <div className="card-elev">
@@ -578,10 +592,16 @@ function BenchmarksSection({ highlightWomen }: { highlightWomen: boolean }) {
 function CampaignComparisonView({
   scopeLabel,
   isWomenScope,
+  disableRowNavigate = false,
+  onExportCsv,
+  onExportPdf,
   onSelectPlayer
 }: {
   scopeLabel: string
   isWomenScope: boolean
+  disableRowNavigate?: boolean
+  onExportCsv: () => void
+  onExportPdf: () => void
   onSelectPlayer: (pid: string) => void
 }) {
   const { players, campaigns, testResults, teamScope } = useApp()
@@ -647,15 +667,25 @@ function CampaignComparisonView({
 
   return (
     <div className="stack" style={{ gap: 16 }}>
+      <div className="stack" style={{ gap: 16 }} data-tour="tests-compare-zone">
       <div className="card">
         <div className="row-between" style={{ gap: 12 }}>
           <div>
             <h3 className="card-title">Comparaison entre campagnes</h3>
             <div className="small muted">
-              Évolution calculée selon <code>meilleurSi</code> (temps plus bas = progrès · vitesse / distance plus haute = progrès).
+              Évolution en vert (progrès) et orange (baisse) sur les 6 tests terrain.
             </div>
           </div>
-          {(campA?.isDemo || campB?.isDemo) && <DemoBadge label="DONNÉE DÉMO" />}
+          <div className="row" style={{ gap: 8 }}>
+            <button type="button" className="btn sm ghost" onClick={onExportCsv}>
+              <Icon name="download" size={14} />
+              CSV
+            </button>
+            <button type="button" className="btn sm ghost" onClick={onExportPdf}>
+              <Icon name="file" size={14} />
+              PDF A4
+            </button>
+          </div>
         </div>
 
         <div className="form-grid cols-2">
@@ -817,14 +847,19 @@ function CampaignComparisonView({
                   const momB = b?.mesures.sprints?.sprintMomentum10mKgMs
 
                   return (
-                    <tr key={player.id} className="clickable" onClick={() => onSelectPlayer(player.id)}>
+                    <tr
+                      key={player.id}
+                      className={disableRowNavigate ? undefined : 'clickable'}
+                      onClick={() => {
+                        if (!disableRowNavigate) onSelectPlayer(player.id)
+                      }}
+                    >
                       <td>
                         <div className="row" style={{ gap: 8 }}>
                           <Avatar player={player} size="sm" />
                           <div>
                             <div className="row" style={{ gap: 6 }}>
                               <strong>{player.nomComplet}</strong>
-                              {(a?.isDemo || b?.isDemo) && <DemoBadge label="DONNÉE DÉMO" />}
                             </div>
                             <div className="small muted">{player.ligne} · {player.poste}</div>
                           </div>
@@ -896,6 +931,7 @@ function CampaignComparisonView({
           </div>
         </>
       )}
+      </div>
 
       <BenchmarksSection highlightWomen={isWomenScope} />
     </div>
@@ -921,8 +957,11 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
 
   const effectiveJoueurId = pool.some(p => p.id === joueurId) ? joueurId : pool[0]?.id ?? ''
   const selectedPlayer = pool.find(p => p.id === effectiveJoueurId)
+  const broncoTrim = broncoStr.trim()
   const broncoSec = parseBroncoInput(broncoStr)
   const mas = calcBroncoMas(broncoSec)
+  const broncoValid = isValidBroncoFormat(broncoStr) && mas !== null && mas.ms > 0
+  const broncoInvalid = broncoTrim.length > 0 && !broncoValid
   const num = (v: string) => {
     const n = Number(v.replace(',', '.'))
     return v.trim() && Number.isFinite(n) ? n : null
@@ -930,18 +969,20 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
   const momentum = calcSprintMomentum(selectedPlayer?.anthropometrie.poidsKg, num(t10))
   const asym = calcAsymetrie505(num(g505), num(d505))
 
-  const hasAnyValue = Boolean(
-    broncoSec !== null ||
-      num(vift) !== null ||
-      num(yoyoM) !== null ||
-      yoyoPal.trim() ||
-      num(t10) !== null ||
-      num(t20) !== null ||
-      num(t40) !== null ||
-      num(g505) !== null ||
-      num(d505) !== null ||
-      num(broad) !== null
-  )
+  const hasAnyValue =
+    !broncoInvalid &&
+    Boolean(
+      broncoValid ||
+        num(vift) !== null ||
+        num(yoyoM) !== null ||
+        yoyoPal.trim() ||
+        num(t10) !== null ||
+        num(t20) !== null ||
+        num(t40) !== null ||
+        num(g505) !== null ||
+        num(d505) !== null ||
+        num(broad) !== null
+    )
 
   const handleSave = () => {
     if (!campaignId || !effectiveJoueurId || !hasAnyValue) return
@@ -949,7 +990,7 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
       campagneId: campaignId,
       joueurId: effectiveJoueurId,
       date,
-      broncoSec: broncoStr.trim() ? broncoSec : undefined,
+      broncoSec: broncoValid ? broncoSec : undefined,
       viftKmh: vift.trim() ? num(vift) : undefined,
       yoyoDistM: yoyoM.trim() ? num(yoyoM) : undefined,
       yoyoPalier: yoyoPal.trim() ? yoyoPal.trim() : undefined,
@@ -960,7 +1001,9 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
       t505DroiteS: d505.trim() ? num(d505) : undefined,
       broadJumpCm: broad.trim() ? num(broad) : undefined
     })
-    emitTourAction('tests_entry_typed')
+    if (broncoValid) {
+      emitTourAction('tests_bronco_valid')
+    }
     setBroncoStr('')
     setVift('')
     setYoyoM('')
@@ -978,7 +1021,7 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
       <div>
         <h3 className="card-title">Saisie terrain · 6 tests SPR (champs optionnels)</h3>
         <div className="small muted">
-          Enregistrement direct Supabase · calculs auto MAS (m/s & km/h), Sprint Momentum (si poids renseigné) et Asymétrie 505 (%).
+          Calculs automatiques MAS (m/s &amp; km/h), Sprint Momentum (si poids renseigné) et Asymétrie 505 (%).
         </div>
       </div>
 
@@ -1009,26 +1052,38 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
         <div className="card-elev stack" style={{ gap: 8 }} data-tour="tests-entry-bronco">
           <strong>1. Bronco 1 200 m</strong>
           <div className="field">
-            <label htmlFor="te-bronco">Temps (mm:ss ou sec.)</label>
+            <label htmlFor="te-bronco">Temps (format m:ss)</label>
             <input
               id="te-bronco"
-              className="input num"
-              placeholder="5:18"
+              className="input num bronco-input"
+              placeholder="ex. 5:12"
+              inputMode="text"
+              aria-invalid={broncoInvalid || undefined}
               value={broncoStr}
               onChange={e => {
                 const next = e.target.value
                 setBroncoStr(next)
-                if (next.trim().length > 0) emitTourAction('tests_entry_typed')
+                const sec = parseBroncoInput(next)
+                const nextMas = calcBroncoMas(sec)
+                if (isValidBroncoFormat(next) && nextMas !== null && nextMas.ms > 0) {
+                  emitTourAction('tests_bronco_valid')
+                } else {
+                  emitTourAction('tests_bronco_invalid')
+                }
               }}
             />
           </div>
           <div className="small muted num">
-            {mas ? (
-              <strong style={{ color: 'var(--text-primary)' }}>
+            {broncoValid && mas ? (
+              <strong style={{ color: 'var(--ok-ink)' }}>
                 MAS : {nf(mas.ms, 2)} m/s ({nf(mas.kmh, 2)} km/h)
               </strong>
+            ) : broncoInvalid ? (
+              <span style={{ color: 'var(--warn-ink)' }}>
+                Format attendu : m:ss (ex. 5:00 ou 4:45)
+              </span>
             ) : (
-              'MAS (m/s & km/h) calculée auto'
+              'Format m:ss (ex. 5:00) · MAS calculée en direct'
             )}
           </div>
           {selectedPlayer && (
@@ -1329,8 +1384,7 @@ function PlayerEvolutionView({
                 {history.map(h => (
                   <tr key={h.id}>
                     <td>
-                      <strong>{campById.get(h.campagneId) ?? h.campagneId}</strong>{' '}
-                      {h.isDemo && <DemoBadge label={h.badge || 'DONNÉE DÉMO'} />}
+                      <strong>{campById.get(h.campagneId) ?? h.campagneId}</strong>
                     </td>
                     <td className="num small muted">{h.date}</td>
                     <td className="td-num">
@@ -1382,7 +1436,7 @@ function NewCampaignModal({
   const [date, setDate] = useState(todayIso())
 
   return (
-    <Sheet title="Nouvelle campagne terrain" subtitle="Stockage direct dans Supabase" onClose={onClose}>
+    <Sheet title="Nouvelle campagne terrain" subtitle="Campagne terrain · Saison 2026-2027" onClose={onClose}>
       <div className="stack">
         <div className="field">
           <label htmlFor="nc-nom">Nom de la campagne *</label>

@@ -70,12 +70,18 @@ export default function Chat() {
     setMobileOpen(true)
   }
 
+  const hasDemoChat = chatChannels.some(c => c.isDemo)
+
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <div className="page-header" data-tour="chat-overview">
+      <div className="stack" style={{ gap: 18 }} data-tour="chat-overview">
+      <div className="page-header">
         <div>
-          <p className="eyebrow">Communication club · Stockage direct Supabase</p>
-          <h1 className="page-title">Chat</h1>
+          <p className="eyebrow">Messagerie staff &amp; joueurs · Saison 2026-2027</p>
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="page-title">Chat</h1>
+            {hasDemoChat && <DemoBadge label="DONNÉES DÉMO" />}
+          </div>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="btn sm ghost" onClick={() => setNewModal('direct')}>
@@ -177,8 +183,9 @@ export default function Chat() {
           )}
         </section>
       </div>
+      </div>
 
-      <DemoWarningBanner text="Les conversations marquées « DONNÉE DÉMO » servent d’exemple ; tout nouveau groupe, message ou sondage est enregistré directement dans Supabase." />
+      <DemoWarningBanner text="Les conversations préchargées servent d’exemple ; tout nouveau groupe, message ou sondage est disponible dans la messagerie du club." />
 
       {newModal === 'group' && (
         <NewGroupModal
@@ -319,7 +326,6 @@ function ChatThread({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="row" style={{ gap: 8 }}>
             <strong style={{ fontSize: 15.5 }}>{channel.nom}</strong>
-            {channel.isDemo && <DemoBadge label="DONNÉE DÉMO" />}
           </div>
           <button
             type="button"

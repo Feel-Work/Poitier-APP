@@ -18,6 +18,7 @@ import type { OvalePreviewRow } from './lib/csvOvale'
 import {
   buildDemoChat,
   buildDemoDisciplineCards,
+  buildDemoRecruitHistory,
   buildDemoTrainingSessions,
   buildDemoWellnessAndSrpe,
   buildInitialLineups,
@@ -108,6 +109,7 @@ export interface DemoPlayerPrefill {
   poste: string
   ligne: LigneRugby
   statutMedicalBase: StatutMedicalBase
+  dateNaissance?: string
   tailleCm: string
   poidsKg: string
   provenance: string
@@ -273,6 +275,28 @@ export function toast(message: string, tone: ToastItem['tone'] = 'info') {
 
 // ---------- Navigation, Thème & Scope multi-équipes ----------
 
+let tourRouteLock: TabId | null = null
+let tourTransitionDepth = 0
+
+/** Verrouille la navigation sur un onglet donné pendant une étape du tour guidé (null = libre). */
+export function setTourRouteLock(tab: TabId | null) {
+  tourRouteLock = tab
+}
+
+/** Exécute une transition programmatique du tour guidé en contournant temporairement le verrou. */
+export async function runTourTransition<T>(fn: () => T | Promise<T>): Promise<T> {
+  tourTransitionDepth += 1
+  try {
+    return await fn()
+  } finally {
+    tourTransitionDepth = Math.max(0, tourTransitionDepth - 1)
+  }
+}
+
+function isRouteBlocked(targetTab: TabId): boolean {
+  return tourRouteLock !== null && tourTransitionDepth === 0 && targetTab !== tourRouteLock
+}
+
 export function setTheme(theme: Theme) {
   try {
     localStorage.setItem('spr.theme', theme)
@@ -283,6 +307,7 @@ export function setTheme(theme: Theme) {
 }
 
 export function setTab(tab: TabId) {
+  if (isRouteBlocked(tab)) return
   setState({ tab })
 }
 
@@ -300,6 +325,7 @@ export function setSquadStatutFilter(squadStatutFilter: 'all' | StatutEffectif) 
 }
 
 export function goToSquadWithStatus(statut: 'all' | StatutEffectif) {
+  if (isRouteBlocked('squad')) return
   setState({ tab: 'squad', squadStatutFilter: statut })
 }
 
@@ -308,6 +334,7 @@ export function setMedicalSubTab(medicalSubTab: MedicalSubTab) {
 }
 
 export function goToMedical(subTab: MedicalSubTab) {
+  if (isRouteBlocked('medical')) return
   setState({ tab: 'medical', medicalSubTab: subTab })
 }
 
@@ -327,6 +354,7 @@ export function setRpeAnalysisFocus(
 }
 
 export function goToRpe(rpeSubTab: RpeSubTab = 'donnees', prefill: SrpePrefill | null = null) {
+  if (isRouteBlocked('rpe')) return
   setState({ tab: 'rpe', rpeSubTab, srpePrefill: prefill })
 }
 
@@ -478,7 +506,7 @@ export async function initSupabaseSync() {
     }
   } catch (err) {
     setState({ syncStatus: 'error', pendingSync: pendingSyncCount() })
-    toast(err instanceof Error ? `Supabase : ${err.message}` : 'Erreur de lecture Supabase', 'warn')
+    toast(err instanceof Error ? `Synchronisation : ${err.message}` : 'Erreur de lecture distante', 'warn')
   }
 }
 
@@ -486,8 +514,8 @@ export async function syncSeedToSupabase() {
   if (isDemoMode || !SUPABASE_ENABLED || !supabase) {
     toast(
       isDemoMode
-        ? 'Mode Démo actif : données conservées uniquement en mémoire.'
-        : 'Configure VITE_SUPABASE_URL et VITE_SUPABASE_ANON_KEY (.env) pour synchroniser Supabase.',
+        ? 'Mode Démo actif : données conservées uniquement pendant votre session.'
+        : 'Synchronisation distante prête à être activée pour votre club.',
       'info'
     )
     return
@@ -499,10 +527,10 @@ export async function syncSeedToSupabase() {
     const lRes = await supabase.from('spr_match_lineups').upsert(state.lineups.map(lineupToRow))
     if (lRes.error) throw lRes.error
     setState({ syncStatus: 'synced', pendingSync: pendingSyncCount() })
-    toast('Effectif et compos synchronisés directement dans Supabase.', 'ok')
+    toast('Effectif et feuilles de match synchronisés.', 'ok')
   } catch (err) {
     setState({ syncStatus: 'error' })
-    toast(err instanceof Error ? `Supabase : ${err.message}` : 'Échec de synchronisation Supabase', 'bad')
+    toast(err instanceof Error ? `Synchronisation : ${err.message}` : 'Échec de synchronisation', 'bad')
   }
 }
 
@@ -588,7 +616,18 @@ export function addPlayerManual(input: NewPlayerInput): Player {
     ? state.players.map(p => (p.id === existingDemo.id ? player : p))
     : [...state.players, player]
 
-  setState({ players: nextPlayers })
+  if (isDemoMode) {
+    const history = buildDemoRecruitHistory(player.id)
+    const cleanedSrpe = state.srpe.filter(e => !(e.joueurId === player.id && e.isDemo))
+    const cleanedWellness = state.wellness.filter(w => !(w.joueurId === player.id && w.isDemo))
+    setState({
+      players: nextPlayers,
+      srpe: [...history.srpe, ...cleanedSrpe],
+      wellness: [...history.wellness, ...cleanedWellness]
+    })
+  } else {
+    setState({ players: nextPlayers })
+  }
   enqueueSupabase({ table: 'spr_players', action: 'upsert', payload: [playerToRow(player)] }, m => toast(m, 'bad'))
   toast(`${player.nomComplet} ajouté à l’effectif.`, 'ok')
   return player

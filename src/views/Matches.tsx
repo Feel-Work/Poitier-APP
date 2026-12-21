@@ -290,7 +290,7 @@ function StandingsPoule14() {
     rangs.length > 1 ? `${rangs[0]}–${rangs[rangs.length - 1]}` : String(rangs[0] ?? '')
 
   return (
-    <div className="stack" style={{ gap: 14 }}>
+    <div className="stack" style={{ gap: 14 }} data-tour="matches-standings-table">
       {/* Légende complète des 4 zones réglementaires (1–3 / 4–5 / 1–8 / 9–10) */}
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
         {COMPETITION_F3.zonesReglementaires.map(z => (
@@ -614,8 +614,8 @@ function LineupBuilder({
   )
 
   return (
-    <div className="stack" style={{ gap: 18 }}>
-      <section className="card">
+    <div className="stack" style={{ gap: 18 }} data-tour="matches-lineup-workspace">
+      <section className="card" data-tour="matches-lineup-card">
         <div className="row-between">
           <div className="chip-group">
             {EQUIPES_SEED.map(eq => (

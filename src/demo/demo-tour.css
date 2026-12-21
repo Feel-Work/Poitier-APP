@@ -1,13 +1,19 @@
-/* Tutoriel démo guidé — bulles de parole organiques, tokens :root uniquement, dark/light, mat sobre, zéro glow. */
+/* Tour guidé démo — Dark-First mat SPR, mascotte Grand'Goule intégrée dans la carte, zéro glow, zéro débordement. */
 
+/* Évite le double assombrissement des tiroirs/modales ouverts pendant le tour (le blocker gère le voile). */
+body.demo-tour-active .sheet-backdrop {
+  background: transparent;
+}
+
+/* Fond assombri allégé (~54 %) pour laisser percevoir la richesse de l'interface autour du spotlight. */
 .demo-tour-blocker {
   position: fixed;
   z-index: 950;
   pointer-events: auto;
-  background: color-mix(in srgb, var(--bg) 74%, transparent);
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
-  transition: background 180ms ease;
+  background: color-mix(in srgb, var(--bg) 54%, transparent);
+  -webkit-backdrop-filter: blur(1px);
+  backdrop-filter: blur(1px);
+  transition: background 120ms ease;
 }
 
 .demo-tour-blocker-full {
@@ -22,152 +28,99 @@
   border: 2px solid var(--accent);
   border-radius: var(--r);
   box-shadow: none;
-  transition: top 180ms ease, left 180ms ease, width 180ms ease, height 180ms ease;
+  transition: top 110ms ease, left 110ms ease, width 110ms ease, height 110ms ease;
 }
 
-/* Ensemble composite : Mascotte détachée + Colonne (Bulle de parole + Pilule contrôles) */
+/* Mise en évidence sobre et matte de l'élément précis à cliquer/saisir quand une action est requise. */
+.demo-tour-action-pulse {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+  animation: tourActionBorder 1.5s ease-in-out infinite;
+}
+
+@keyframes tourActionBorder {
+  0%, 100% {
+    outline-color: var(--accent);
+  }
+  50% {
+    outline-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  }
+}
+
+/* Conteneur positionné de la carte tuto : bounding box stricte, zéro débordement */
 .demo-tour-stage {
-  --bubble-border: color-mix(in srgb, var(--border) 68%, var(--text-secondary) 32%);
   position: fixed;
   z-index: 960;
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  width: min(392px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
-  pointer-events: none;
-  transition: left 180ms cubic-bezier(0.22, 1, 0.36, 1), top 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+  transition: left 140ms cubic-bezier(0.22, 1, 0.36, 1), top 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.demo-tour-stage.mascot-layout-left {
-  flex-direction: row;
-}
-
-.demo-tour-stage.mascot-layout-right {
-  flex-direction: row-reverse;
-}
-
-.demo-tour-stage.mascot-layout-top {
+.demo-tour-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 11px;
+  padding: 15px 17px 14px;
+  background: var(--surface-elevated);
+  border: 1.5px solid color-mix(in srgb, var(--border) 62%, var(--text-secondary) 38%);
+  border-radius: 18px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.36);
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  animation: tourCardIn 140ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.demo-tour-stage.mascot-layout-bottom {
-  flex-direction: column-reverse;
-  gap: 14px;
-}
-
-.demo-tour-mascot-slot {
-  flex: none;
+/* En-tête de la carte : mascotte Grand'Goule intégrée à l'intérieur avec bounding box stricte */
+.demo-tour-card-head {
   display: flex;
   align-items: center;
-  justify-content: center;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.demo-tour-stage.mascot-layout-left .demo-tour-mascot-slot,
-.demo-tour-stage.mascot-layout-right .demo-tour-mascot-slot {
-  margin-top: 14px;
-}
-
-.demo-tour-stage.mascot-layout-top .demo-tour-mascot-slot,
-.demo-tour-stage.mascot-layout-bottom .demo-tour-mascot-slot {
-  margin-left: 16px;
-}
-
-/* Colonne parole : bulle organique + barre de contrôles détachée en pilules */
-.demo-tour-speech-col {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
 }
 
-.demo-tour-stage.mascot-layout-bottom .demo-tour-speech-col {
-  flex-direction: column-reverse;
+.demo-tour-mascot-badge {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  contain: layout paint;
 }
 
-/* Bulle de parole organique (grands rayons, contour continu, overflow visible pour la queue courbe) */
-.demo-tour-bubble-wrap {
-  position: relative;
-  z-index: 1;
-  pointer-events: auto;
-  box-sizing: border-box;
-  width: min(376px, calc(100vw - 150px));
-  background: var(--surface-elevated);
-  border: 1.5px solid var(--bubble-border);
-  border-radius: 28px;
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3);
-  font-family: var(--font-sans);
-  color: var(--text-primary);
-  overflow: visible;
-  animation: tourBubblePop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.demo-tour-mascot-badge .demo-mascot-avatar {
+  background: transparent;
+  border: none;
+  padding: 2px;
+  border-radius: 0;
+  overflow: hidden;
 }
 
-.demo-tour-stage.mascot-layout-top .demo-tour-bubble-wrap,
-.demo-tour-stage.mascot-layout-bottom .demo-tour-bubble-wrap {
-  width: min(380px, calc(100vw - 24px));
-  border-radius: 24px;
+.demo-tour-mascot-badge-lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 15px;
 }
 
-/* Queue de bulle BD courbe SVG (même fond et trait continu, zéro glow) */
-.demo-tour-tail {
-  position: absolute;
-  display: block;
-  pointer-events: none;
-  overflow: visible;
-  z-index: 2;
-}
-
-.demo-tour-tail-left {
-  left: -20px;
-}
-
-.demo-tour-tail-right {
-  right: -20px;
-}
-
-.demo-tour-tail-top {
-  top: -20px;
-}
-
-.demo-tour-tail-bottom {
-  bottom: -20px;
-}
-
-.demo-tour-tail-fill {
-  fill: var(--surface-elevated);
-}
-
-.demo-tour-tail-stroke {
-  fill: none;
-  stroke: var(--bubble-border);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-
-/* Corps parlé de la bulle (défilable sur très petit viewport sans jamais couper la queue) */
-.demo-tour-bubble {
-  box-sizing: border-box;
-  max-height: calc(100vh - 96px);
-  overflow-y: auto;
+.demo-tour-head-meta {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 16px 20px 18px;
-  border-radius: inherit;
+  gap: 3px;
 }
 
-.demo-tour-stage.mascot-layout-top .demo-tour-bubble,
-.demo-tour-stage.mascot-layout-bottom .demo-tour-bubble {
-  max-height: calc(100vh - 184px);
-  padding: 14px 18px 15px;
-}
-
-/* En-tête léger de bulle : chapitre + pastille étape + fermer */
 .demo-tour-topbar {
   display: flex;
   align-items: center;
@@ -177,6 +130,7 @@
 
 .demo-tour-chapter-label {
   margin: 0;
+  font-size: 10.5px;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -193,10 +147,10 @@
 .demo-tour-progress {
   flex: none;
   font-variant-numeric: tabular-nums;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
-  padding: 2px 9px;
+  padding: 2px 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -216,7 +170,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .demo-tour-close-btn:hover,
@@ -232,14 +186,14 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 6px;
+  gap: 5px;
 }
 
 .demo-tour-chapter-seg {
-  height: 4px;
+  height: 3.5px;
   border-radius: 999px;
   background: var(--border);
-  transition: background 200ms ease;
+  transition: background 180ms ease;
 }
 
 .demo-tour-chapter-seg.done {
@@ -251,144 +205,118 @@
 }
 
 .demo-tour-title {
-  margin: 2px 0 0;
+  margin: 0;
   font-family: var(--font-display);
-  font-size: 16.5px;
-  line-height: 1.26;
-  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.24;
+  font-weight: 700;
   color: var(--text-primary);
 }
 
 .demo-tour-message {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.54;
+  font-size: 13.2px;
+  line-height: 1.5;
   color: var(--text-primary);
 }
 
-/* Consigne d'action en petite bulle/pilule douce (sans angle dur ni barre verticale rigide) */
+/* Consigne d'action explicite + pill Action requise / Validé */
 .demo-tour-hint {
-  margin: 2px 0 0;
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 6px;
   font-size: 12px;
   line-height: 1.42;
   color: var(--text-secondary);
-  padding: 8px 13px;
+  padding: 9px 11px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 12px;
   transition: border-color 180ms ease, color 180ms ease;
 }
 
-.demo-tour-hint::before {
-  content: '';
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-top: 5px;
-  border-radius: 999px;
-  background: var(--accent);
+.demo-tour-hint.is-required {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--text-primary);
 }
 
 .demo-tour-hint.is-done {
-  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+  border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
   color: var(--text-primary);
 }
 
-.demo-tour-hint.is-done::before {
-  background: var(--ok);
-}
-
-/* Barre de contrôles détachée en pilules (laisse le texte pur dans la bulle de BD) */
-.demo-tour-controls {
-  pointer-events: auto;
-  width: min(376px, calc(100vw - 150px));
-  box-sizing: border-box;
-  display: flex;
+.demo-tour-action-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  border: 1px solid var(--border);
+  gap: 5px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-family: var(--font-sans);
-  color: var(--text-primary);
-  flex-wrap: wrap;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.demo-tour-stage.mascot-layout-top .demo-tour-controls,
-.demo-tour-stage.mascot-layout-bottom .demo-tour-controls {
-  width: min(380px, calc(100vw - 24px));
+.demo-tour-action-pill.required {
+  background: var(--accent-soft);
+  color: var(--bad-ink);
 }
 
-.demo-tour-controls .btn {
-  border-radius: 999px;
+.demo-tour-action-pill.done {
+  background: var(--ok-soft);
+  color: var(--ok-ink);
 }
 
-.demo-tour-footer-left,
-.demo-tour-footer-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.demo-tour-hint-text {
+  display: block;
 }
 
-.demo-tour-link-btn {
-  appearance: none;
-  background: transparent;
-  border: none;
-  padding: 4px 6px;
-  border-radius: 999px;
-  font-family: var(--font-sans);
-  font-size: 12px;
-  color: var(--text-secondary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.demo-tour-link-btn:hover,
-.demo-tour-link-btn:focus-visible {
-  color: var(--text-primary);
-  outline: none;
-}
-
-/* Confirmation légère de sortie intégrée en pilule arrondie */
-.demo-tour-exit-confirm {
-  pointer-events: auto;
-  width: min(376px, calc(100vw - 150px));
-  box-sizing: border-box;
+/* Pied de carte : accès direct démo libre + Précédent / Suivant */
+.demo-tour-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px 8px 16px;
-  border-radius: 22px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  font-size: 12.5px;
-  color: var(--text-primary);
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
   flex-wrap: wrap;
 }
 
-.demo-tour-stage.mascot-layout-top .demo-tour-exit-confirm,
-.demo-tour-stage.mascot-layout-bottom .demo-tour-exit-confirm {
-  width: min(380px, calc(100vw - 24px));
+.demo-tour-skip-btn {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
-.demo-tour-exit-actions {
+.demo-tour-skip-btn:hover,
+.demo-tour-skip-btn:focus-visible {
+  background: var(--surface);
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.demo-tour-nav-btns {
   display: flex;
   align-items: center;
   gap: 6px;
+  margin-left: auto;
 }
 
-.demo-tour-exit-actions .btn {
+.demo-tour-nav-btns .btn {
   border-radius: 999px;
 }
 
-/* Modale Conclusion (Grand'Goule + bulle de parole celebrate) */
+/* Modale Conclusion (mascotte intégrée + 6 badges modules cliquables) */
 .demo-tour-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -397,18 +325,17 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
   font-family: var(--font-sans);
   color: var(--text-primary);
-  animation: tourFadeIn 180ms ease both;
+  animation: tourFadeIn 160ms ease both;
 }
 
 .demo-tour-modal-card {
-  --bubble-border: color-mix(in srgb, var(--border) 68%, var(--text-secondary) 32%);
   width: 100%;
-  max-width: 560px;
+  max-width: 540px;
   max-height: calc(100vh - 36px);
   overflow-y: auto;
   display: flex;
@@ -416,35 +343,24 @@
   gap: 16px;
   padding: 22px 24px 24px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 28px;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.42);
-  animation: tourBubblePop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  border: 1.5px solid color-mix(in srgb, var(--border) 68%, var(--text-secondary) 32%);
+  border-radius: 22px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.42);
+  animation: tourCardIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.demo-tour-modal-dialogue {
+.demo-tour-modal-head {
   display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  align-items: center;
+  gap: 14px;
 }
 
-.demo-tour-modal-mascot {
-  flex: none;
-  margin-top: 8px;
-}
-
-.demo-tour-modal-speech {
-  position: relative;
+.demo-tour-modal-head-text {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 16px 20px;
-  background: var(--surface-elevated);
-  border: 1.5px solid var(--bubble-border);
-  border-radius: 26px;
-  overflow: visible;
+  gap: 4px;
 }
 
 .demo-tour-modal-kicker {
@@ -471,41 +387,77 @@
   color: var(--text-secondary);
 }
 
+.demo-tour-modules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.demo-tour-modules-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .demo-tour-chapter-chips {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .demo-tour-chapter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 6px;
+  gap: 7px;
+  padding: 6px 11px 6px 7px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
   color: var(--text-secondary);
   background: var(--surface-elevated);
   border: 1px solid var(--border);
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease, color 140ms ease;
 }
 
 .demo-tour-chapter-chip.done {
   color: var(--text-primary);
-  border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+  border-color: color-mix(in srgb, var(--ok) 48%, var(--border));
+}
+
+.demo-tour-chapter-chip.is-clickable {
+  cursor: pointer;
+}
+
+.demo-tour-chapter-chip.is-clickable:hover,
+.demo-tour-chapter-chip.is-clickable:focus-visible {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.demo-tour-chip-arrow {
+  font-size: 11.5px;
+  color: var(--ok-ink);
+  opacity: 0.78;
+  transition: transform 140ms ease, opacity 140ms ease;
+}
+
+.demo-tour-chapter-chip.is-clickable:hover .demo-tour-chip-arrow {
+  transform: translateX(2px);
+  opacity: 1;
 }
 
 .demo-tour-chapter-num {
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   background: var(--surface);
   color: var(--text-primary);
 }
@@ -527,10 +479,10 @@
   border-radius: 999px;
 }
 
-@keyframes tourBubblePop {
+@keyframes tourCardIn {
   from {
     opacity: 0;
-    transform: translateY(5px) scale(0.965);
+    transform: translateY(4px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -549,9 +501,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .demo-tour-stage,
-  .demo-tour-bubble-wrap,
+  .demo-tour-card,
   .demo-tour-modal-backdrop,
-  .demo-tour-modal-card {
+  .demo-tour-modal-card,
+  .demo-tour-action-pulse {
     animation: none;
     transition: none;
   }
@@ -561,33 +514,12 @@
   }
 }
 
-/* Ajustements tablettes étroites (560–679px) : horizontal compact */
-@media (min-width: 560px) and (max-width: 679px) {
-  .demo-tour-bubble-wrap,
-  .demo-tour-controls,
-  .demo-tour-exit-confirm {
-    width: min(350px, calc(100vw - 122px));
-  }
-}
-
-/* Ajustements mobiles (< 680px) */
 @media (max-width: 679px) {
   .demo-tour-modal-card {
     padding: 18px;
-    border-radius: 24px;
+    border-radius: 18px;
   }
-
-  .demo-tour-modal-dialogue {
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .demo-tour-modal-mascot {
-    margin-top: 0;
-    margin-left: 14px;
-  }
-
   .demo-tour-modal-title {
-    font-size: 18.5px;
+    font-size: 18px;
   }
 }

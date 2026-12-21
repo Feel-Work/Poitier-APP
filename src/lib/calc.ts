@@ -293,24 +293,33 @@ export function formatBronco(seconds: number | null | undefined): string {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+const BRONCO_STRICT_RE = /^(\d{1,2}):([0-5]\d)$/
+
+export function isValidBroncoFormat(raw: string): boolean {
+  return BRONCO_STRICT_RE.test(raw.trim())
+}
+
+/**
+ * Parse strict au format temps `m:ss` (ex. `5:00`, `4:45`, `10:15`).
+ * Rejette toute valeur incomplète (`5`, `5:`, `5:0`) ou hors bornes (`5:65`).
+ */
 export function parseBroncoInput(raw: string): number | null {
   const clean = raw.trim()
-  if (!clean) return null
-  if (clean.includes(':')) {
-    const [mStr, sStr] = clean.split(':')
-    const m = Number(mStr)
-    const s = Number(sStr)
-    if (!Number.isFinite(m) || !Number.isFinite(s)) return null
-    return Math.round(m * 60 + s)
-  }
-  const n = Number(clean.replace(',', '.'))
-  return Number.isFinite(n) && n > 60 ? Math.round(n) : null
+  const match = BRONCO_STRICT_RE.exec(clean)
+  if (!match) return null
+  const m = Number(match[1])
+  const s = Number(match[2])
+  const totalSec = m * 60 + s
+  // Temps Bronco 1 200 m réaliste (> 25 s afin que MAS = 1200 / (t - 20.3) soit strictement > 0)
+  if (!Number.isFinite(totalSec) || totalSec <= 25) return null
+  return totalSec
 }
 
 /** MAS (m/s) = 1200 / (temps_s - 20.3) */
 export function calcBroncoMas(seconds: number | null | undefined): { ms: number; kmh: number } | null {
   if (!seconds || seconds <= 25) return null
   const ms = 1200 / (seconds - 20.3)
+  if (!Number.isFinite(ms) || ms <= 0) return null
   return {
     ms: Math.round(ms * 100) / 100,
     kmh: Math.round(ms * 3.6 * 100) / 100

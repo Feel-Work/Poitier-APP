@@ -106,7 +106,7 @@ export async function flushSupabaseQueue(onError?: (msg: string) => void): Promi
         }
         queue = queue.slice(1)
         writeQueue(queue)
-        onError?.(`Supabase (${op.table}) : ${error.message}`)
+        onError?.(`Synchronisation (${op.table}) : ${error.message}`)
       } else {
         queue = queue.slice(1)
         writeQueue(queue)

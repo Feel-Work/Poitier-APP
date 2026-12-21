@@ -123,13 +123,21 @@ export default function Medical() {
   }, [disciplineCards])
 
   const totalCartonsBadge = activeConcussions.length + activeSanctionCount
+  const hasDemoMedical =
+    scopedInjuries.some(i => i.isDemo) ||
+    scopedConcussions.some(c => c.isDemo) ||
+    scopedCards.some(c => c.isDemo)
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
+      <div className="stack" style={{ gap: 20 }} data-tour="medical-workspace">
+      <div className="page-header" data-tour="medical-header">
         <div>
           <p className="eyebrow">Pôle Médical & Discipline · {PROTOCOLE_CARTON_BLEU.referentMedical}</p>
-          <h1 className="page-title">Médical & Cartons</h1>
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="page-title">Médical & Cartons</h1>
+            {hasDemoMedical && <DemoBadge label="SIMULATION DÉMO" />}
+          </div>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button type="button" className="btn sm" onClick={() => setOpenModal('add_injury')}>
@@ -425,6 +433,7 @@ export default function Medical() {
           </section>
         </div>
       )}
+      </div>
 
       <DemoWarningBanner text="Les dossiers marqués « DONNÉE DÉMO » ou « SIMULATION DÉMO » sont des exemples fictifs et ne représentent pas l’état de santé ou disciplinaire réel d’un joueur." />
 
@@ -495,7 +504,6 @@ function InjuryCard({
               >
                 {player?.nomComplet ?? inj.joueurId}
               </button>
-              {inj.isDemo && <DemoBadge label={inj.badge || 'DONNÉE DÉMO'} />}
             </div>
             {player && (
               <div className="small muted">
@@ -821,7 +829,6 @@ function DisciplineCardItem({
               >
                 {player?.nomComplet ?? card.joueurId}
               </button>
-              {card.isDemo && <DemoBadge label="DONNÉE DÉMO" />}
               {!isRed && totalYellows >= 2 && (
                 <span className={`pill ${totalYellows >= 3 ? 'bad' : 'warn'} num`}>
                   Cumul {totalYellows} jaunes
@@ -1780,7 +1787,7 @@ function DisciplineCardModal({
           ? `Modifier le Carton ${couleur === 'rouge' ? 'Rouge' : 'Jaune'}`
           : `Enregistrer un Carton ${couleur === 'rouge' ? 'Rouge' : 'Jaune'}`
       }
-      subtitle="Suivi disciplinaire · stockage direct Supabase"
+      subtitle="Suivi disciplinaire · Saison 2026-2027"
       onClose={onClose}
     >
       <div className="stack">

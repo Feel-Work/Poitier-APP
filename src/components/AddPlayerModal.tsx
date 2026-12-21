@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { POSTES_RUGBY, TEAM_SHORT } from '../constants'
 import { isDemoMode } from '../demo/demoConfig'
 import { emitTourAction } from '../demo/tourEvents'
+import { getDemoRecruitPrefill } from '../demo/tourSteps'
 import { downloadCsv, parseOvaleCsv, type OvalePreviewRow } from '../lib/csvOvale'
 import { EQUIPES_SEED } from '../lib/seed'
 import {
@@ -40,7 +41,9 @@ export default function AddPlayerModal({
   const [statutMedicalBase, setStatutMedicalBase] = useState<StatutMedicalBase>(
     prefill?.statutMedicalBase ?? 'Apte'
   )
-  const [dateNaissance, setDateNaissance] = useState('')
+  const [dateNaissance, setDateNaissance] = useState(
+    prefill?.dateNaissance ?? (isDemoMode ? '2002-05-14' : '')
+  )
   const [numeroLicence, setNumeroLicence] = useState('')
   const [nationaliteLibelle, setNationaliteLibelle] = useState('France')
   const [nationaliteCode, setNationaliteCode] = useState('FR')
@@ -49,20 +52,27 @@ export default function AddPlayerModal({
   const [provenance, setProvenance] = useState(prefill?.provenance ?? '')
   const [recrue2026, setRecrue2026] = useState(prefill?.recrue2026 ?? false)
 
+  const applyDemoPrefill = (source: DemoPlayerPrefill = getDemoRecruitPrefill()) => {
+    setMode('manual')
+    setPrenom(source.prenom)
+    setNom(source.nom)
+    setGenre(source.genre)
+    setEquipeIds(source.equipeIds)
+    setPoste(source.poste)
+    setLigne(source.ligne)
+    setStatutMedicalBase(source.statutMedicalBase)
+    setDateNaissance(source.dateNaissance ?? '2002-05-14')
+    setNationaliteLibelle('France')
+    setNationaliteCode('FR')
+    setTailleCm(source.tailleCm)
+    setPoidsKg(source.poidsKg)
+    setProvenance(source.provenance)
+    setRecrue2026(source.recrue2026)
+  }
+
   useEffect(() => {
     if (!prefill) return
-    setMode('manual')
-    setPrenom(prefill.prenom)
-    setNom(prefill.nom)
-    setGenre(prefill.genre)
-    setEquipeIds(prefill.equipeIds)
-    setPoste(prefill.poste)
-    setLigne(prefill.ligne)
-    setStatutMedicalBase(prefill.statutMedicalBase)
-    setTailleCm(prefill.tailleCm)
-    setPoidsKg(prefill.poidsKg)
-    setProvenance(prefill.provenance)
-    setRecrue2026(prefill.recrue2026)
+    applyDemoPrefill(prefill)
   }, [prefill])
 
   // Import CSV Oval-e
@@ -131,19 +141,31 @@ export default function AddPlayerModal({
   return (
     <Sheet
       title="Effectif · Ajout joueur & Import CSV Oval-e"
-      subtitle={isDemoMode ? 'Mode Démo · en mémoire uniquement' : 'Stockage direct dans Supabase'}
+      subtitle={isDemoMode ? 'Mode Démo · historique 28 jours généré automatiquement' : 'Effectif club · Saison 2026-2027'}
       panelDataTour={mode === 'manual' ? 'squad-create-player' : undefined}
       onClose={onClose}
     >
-      <Seg
-        ariaLabel="Mode d'ajout"
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'manual', label: 'Ajout manuel' },
-          { value: 'csv', label: 'Import CSV Oval-e' }
-        ]}
-      />
+      <div className="row-between" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <Seg
+          ariaLabel="Mode d'ajout"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'manual', label: 'Ajout manuel' },
+            { value: 'csv', label: 'Import CSV Oval-e' }
+          ]}
+        />
+        {isDemoMode && mode === 'manual' && (
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={() => applyDemoPrefill()}
+          >
+            <Icon name="bolt" size={14} />
+            Pré-remplir la recrue démo
+          </button>
+        )}
+      </div>
 
       {mode === 'manual' ? (
         <div className="stack">
@@ -294,6 +316,7 @@ export default function AddPlayerModal({
               <button
                 type="button"
                 className="btn accent"
+                data-tour="add-player-submit"
                 disabled={!prenom.trim() || !nom.trim()}
                 onClick={handleManualSubmit}
               >

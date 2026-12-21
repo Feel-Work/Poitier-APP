@@ -83,12 +83,22 @@ export function RpePage() {
     ).size
   }, [srpe, scopedIds])
 
+  const hasDemoRpe = useMemo(
+    () =>
+      srpe.some(e => scopedIds.has(e.joueurId) && e.isDemo) ||
+      wellness.some(w => scopedIds.has(w.joueurId) && w.isDemo),
+    [srpe, wellness, scopedIds]
+  )
+
   return (
     <div className="stack" style={{ gap: 20 }}>
       <div className="page-header">
         <div>
-          <p className="eyebrow">Charge interne &amp; Bien-être · Stockage direct Supabase</p>
-          <h1 className="page-title">RPE / Wellness</h1>
+          <p className="eyebrow">Charge interne &amp; Bien-être · Suivi sRPE &amp; Hooper</p>
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+            <h1 className="page-title">RPE / Wellness</h1>
+            {hasDemoRpe && <DemoBadge label="DONNÉES DÉMO" />}
+          </div>
         </div>
         <Seg
           ariaLabel="Sous-onglets RPE et Wellness"
@@ -122,7 +132,7 @@ export function RpePage() {
 
       {rpeSubTab === 'wellness' && <HooperEntryForm />}
 
-      <DemoWarningBanner text="Les séries préchargées marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle saisie RPE ou Hooper est enregistrée directement dans Supabase." />
+      <DemoWarningBanner text="Les séries de démonstration préchargées servent d’exemple ; toute nouvelle saisie RPE ou Hooper est immédiatement intégrée au suivi club." />
     </div>
   )
 }
@@ -138,39 +148,45 @@ export function SeancesPage() {
         .sort((a, b) => b.date.localeCompare(a.date)),
     [trainingSessions, teamScope]
   )
+  const hasDemoSessions = scopedSessions.some(s => s.isDemo)
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">Planification terrain · Stockage direct Supabase</p>
-          <h1 className="page-title">Séances</h1>
+      <div className="stack" style={{ gap: 20 }} data-tour="seances-overview">
+        <div className="page-header">
+          <div>
+            <p className="eyebrow">Planification terrain · Saison 2026-2027</p>
+            <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+              <h1 className="page-title">Séances</h1>
+              {hasDemoSessions && <DemoBadge label="DONNÉES DÉMO" />}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn sm primary"
+            onClick={() => openQuickCreate('seances')}
+          >
+            <Icon name="plus" size={14} />
+            Nouvelle séance
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn sm primary"
-          onClick={() => openQuickCreate('seances')}
-        >
-          <Icon name="plus" size={14} />
-          Nouvelle séance
-        </button>
+
+        <SessionsPanel
+          sessions={scopedSessions}
+          hideTopCreate
+          onLogRpeFromSession={sess => {
+            goToRpe('saisie', {
+              date: sess.date,
+              typeSeance: sess.typeSeance,
+              dureeMin: sess.dureeMin,
+              rpe: Math.round(sess.rpeCible * 2) / 2,
+              note: sess.titre
+            })
+          }}
+        />
       </div>
 
-      <SessionsPanel
-        sessions={scopedSessions}
-        hideTopCreate
-        onLogRpeFromSession={sess => {
-          goToRpe('saisie', {
-            date: sess.date,
-            typeSeance: sess.typeSeance,
-            dureeMin: sess.dureeMin,
-            rpe: Math.round(sess.rpeCible * 2) / 2,
-            note: sess.titre
-          })
-        }}
-      />
-
-      <DemoWarningBanner text="Les séances marquées « DONNÉE DÉMO » servent d’exemple ; toute nouvelle séance est enregistrée directement dans Supabase." />
+      <DemoWarningBanner text="Les séances préchargées servent d’exemple ; toute nouvelle séance est ajoutée directement au planning terrain du club." />
     </div>
   )
 }
@@ -378,7 +394,6 @@ function RpeCollectifOverview({
   }, [effectiveWindow, periodSince, trackedPlayers, zero])
 
   const countZone = (z: AcwrZone) => allSnaps.filter(x => x.zone === z).length
-  const hasDemo = realWindow.some(e => e.isDemo)
 
   // 6 rectangles KPI cliquables
   const ZONE_DESC: Record<Exclude<AcwrZone, 'unknown'>, string> = {
@@ -616,7 +631,6 @@ function RpeCollectifOverview({
           <div>
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <h2 className="sec-title">Données RPE</h2>
-              {hasDemo && <DemoBadge label="DONNÉE DÉMO" />}
             </div>
             <div className="small muted">
               Charge interne des 35 derniers jours (Foster · ACWR · monotonie · contrainte) ·{' '}
@@ -806,8 +820,10 @@ function RpeCollectifOverview({
         </div>
       </section>
 
+      {/* Bloc Analyse : 6 KPI cliquables + Graphique de charge multi-courbes */}
+      <div className="stack" style={{ gap: 18 }} data-tour="rpe-analysis-zone">
       {/* Les 6 rectangles KPI cliquables */}
-      <section className="sec">
+      <section className="sec" data-tour="rpe-kpi-grid">
         <KpiGrid className="kpi-6" items={kpiTiles} />
         {countZone('danger') > 0 && (
           <div
@@ -828,7 +844,7 @@ function RpeCollectifOverview({
       </section>
 
       {/* Graphique de charge modifiable avec 3 onglets Équipe · Poste · Joueur */}
-      <section className="card" style={{ gap: 14 }}>
+      <section className="card" style={{ gap: 14 }} data-tour="rpe-chart-card">
         <div className="row-between" style={{ gap: 10 }}>
           <div>
             <h2 className="sec-title">Graphique de charge</h2>
@@ -905,13 +921,17 @@ function RpeCollectifOverview({
           refDate={today}
         />
       </section>
+      </div>
 
+      {/* Heatmap ACWR 14j & Tableau de risque regroupés pour le suivi collectif */}
+      <div className="stack" style={{ gap: 16 }} data-tour="rpe-heatmap-risk">
       {/* Heatmap ACWR — 14 derniers jours */}
       {visibleSnaps.length > 0 && (
         <Fold
           title="Heatmap ACWR — 14 derniers jours"
           count={visibleSnaps.length}
           preview="un carré par jour de séance"
+          defaultOpen
         >
           <div ref={heatRef} className="heat-wrap" role="region" aria-label="Heatmap ACWR" tabIndex={0}>
             <table className="heat">
@@ -988,12 +1008,13 @@ function RpeCollectifOverview({
       )}
 
       {/* Tableau de risque complet + Export CSV */}
-      <Fold
-        title="Tableau de risque"
-        count={visibleSnaps.length}
-        preview="effectif filtré, trié par ACWR décroissant"
-        defaultOpen
-      >
+      <div data-tour="rpe-risk-table">
+        <Fold
+          title="Tableau de risque"
+          count={visibleSnaps.length}
+          preview="effectif filtré, trié par ACWR décroissant"
+          defaultOpen
+        >
         {visibleSnaps.length === 0 ? (
           <div className="empty-state">Aucun joueur suivi ne correspond aux filtres actifs.</div>
         ) : (
@@ -1065,7 +1086,9 @@ function RpeCollectifOverview({
             </div>
           </>
         )}
-      </Fold>
+        </Fold>
+      </div>
+      </div>
 
       {/* Vue par poste */}
       {trackedPostes.length > 0 && (
@@ -1217,7 +1240,6 @@ function SessionsPanel({
                 <div>
                   <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
                     <h3 className="card-title">{sess.titre}</h3>
-                    {sess.isDemo && <DemoBadge label="DONNÉE DÉMO" />}
                   </div>
                   <div className="small muted num">
                     {fmtDateShort(sess.date)} à {sess.heure.replace(':', 'h')} · {sess.terrain} ·{' '}
@@ -1488,7 +1510,6 @@ function HooperEntryForm() {
                   <span className="li-main">
                     <span className="row" style={{ gap: 6 }}>
                       <b>{p.nomComplet}</b>
-                      {w.isDemo && <DemoBadge label="DÉMO" />}
                     </span>
                     <span className="num">
                       {fmtDateShort(w.date)} · Som {w.sommeil} · Fat {w.fatigue} · Str {w.stress} ·
@@ -1719,7 +1740,6 @@ function SrpeEntryForm({
                   <span className="li-main">
                     <span className="row" style={{ gap: 6 }}>
                       <b>{p.nomComplet}</b>
-                      {e.isDemo && <DemoBadge label="DÉMO" />}
                     </span>
                     <span className="num">
                       {fmtDateShort(e.date)} · {e.typeSeance} · RPE {e.rpe} × {e.dureeMin} min

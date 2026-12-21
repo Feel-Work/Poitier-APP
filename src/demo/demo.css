@@ -111,6 +111,8 @@
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   padding: 4px;
+  overflow: hidden;
+  contain: layout paint;
 }
 
 .demo-mascot-stage {
