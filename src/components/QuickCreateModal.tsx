@@ -17,6 +17,7 @@ import {
   openQuickCreate,
   saveTrainingSession,
   setTab,
+  setTestsSubTab,
   useApp
 } from '../store'
 import type {
@@ -106,7 +107,7 @@ const SESSION_TEMPLATES: {
 ]
 
 export default function QuickCreateModal() {
-  const { quickCreateMode } = useApp()
+  const { quickCreateMode, tourNavTarget } = useApp()
   if (!quickCreateMode) return null
 
   const close = () => openQuickCreate(null)
@@ -119,28 +120,47 @@ export default function QuickCreateModal() {
         onClose={close}
       >
         <div className="qc-menu-list" data-tour="quick-create-menu">
-          {CREATE_MENU_OPTIONS.map(opt => (
-            <button
-              key={opt.id}
-              type="button"
-              className="qc-menu-item"
-              data-tour={opt.id === 'tests' ? 'nav-tests' : undefined}
-              onClick={() => {
-                if (opt.id === 'tests') emitTourAction('nav_tests_clicked')
-                close()
-                opt.open()
-              }}
-            >
-              <span className="qc-menu-ic">
-                <Icon name={opt.icon} size={20} />
-              </span>
-              <span className="qc-menu-txt">
-                <strong>{opt.label}</strong>
-                <small>{opt.shortDesc}</small>
-              </span>
-              <Icon name="chevr" size={16} />
-            </button>
-          ))}
+          {CREATE_MENU_OPTIONS.map(opt => {
+            const isTarget = tourNavTarget === opt.tab
+            const isLocked = tourNavTarget !== null && !isTarget
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                className={`qc-menu-item${isTarget ? ' demo-tour-nav-target' : ''}`}
+                data-tour={`nav-${opt.id}`}
+                data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
+                onClick={() => {
+                  close()
+                  if (opt.id === 'medical') {
+                    goToMedical('injuries')
+                    emitTourAction('nav_medical_clicked')
+                  } else if (opt.id === 'rpe') {
+                    goToRpe(tourNavTarget === 'rpe' ? 'saisie' : 'donnees')
+                    emitTourAction('nav_rpe_clicked')
+                  } else if (opt.id === 'seances') {
+                    setTab('seances')
+                    emitTourAction('nav_seances_clicked')
+                  } else if (opt.id === 'tests') {
+                    if (tourNavTarget === 'tests') setTestsSubTab('entry')
+                    setTab('tests')
+                    emitTourAction('nav_tests_clicked')
+                  } else {
+                    opt.open()
+                  }
+                }}
+              >
+                <span className="qc-menu-ic">
+                  <Icon name={opt.icon} size={20} />
+                </span>
+                <span className="qc-menu-txt">
+                  <strong>{opt.label}</strong>
+                  <small>{opt.shortDesc}</small>
+                </span>
+                <Icon name="chevr" size={16} />
+              </button>
+            )
+          })}
         </div>
       </Sheet>
     )

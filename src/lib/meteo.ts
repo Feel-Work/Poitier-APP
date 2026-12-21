@@ -352,7 +352,7 @@ export async function fetchPoitiersMeteo(force = false): Promise<MeteoPoitiers> 
 
 // ---------- Historique météo quotidien Poitiers (90 derniers jours) pour le Graphique de charge ----------
 
-const HISTORY_CACHE_KEY = 'spr.meteo.history.poitiers.v2'
+const HISTORY_CACHE_KEY = 'spr.meteo.history.poitiers.v3'
 
 function dateHash(iso: string): number {
   let h = 2166136261

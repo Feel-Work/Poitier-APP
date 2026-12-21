@@ -2,6 +2,7 @@ export {
   getChapterMeta,
   getConclusionCopy,
   getDemoRecruitPrefill,
+  getIntroCopy,
   getTourSteps,
   getTutorialSteps,
   SPR_TUTORIAL_STEPS,
@@ -10,6 +11,7 @@ export {
   type TourChapterId,
   type TourConclusionCopy,
   type TourInteractionMode,
+  type TourIntroCopy,
   type TutorialStep,
 } from './tutorialSteps';
 export type { MascotPose } from './DemoMascot';

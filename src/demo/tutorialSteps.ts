@@ -3,7 +3,7 @@ import type { TabId } from '../types';
 import type { MascotPose } from './DemoMascot';
 import type { TourActionName } from './tourEvents';
 
-export type TourInteractionMode = 'modal' | 'info' | 'click' | 'input';
+export type TourInteractionMode = 'modal' | 'info' | 'click' | 'input' | 'nav';
 
 export type TourChapterId = 'accueil' | 'medical' | 'charge' | 'tests' | 'matchs' | 'comm';
 
@@ -18,7 +18,7 @@ export interface TourChapter {
 export const TOUR_CHAPTERS: readonly TourChapter[] = [
   { id: 'accueil', order: 1, label: '1. Accueil & Recrue', shortLabel: 'Accueil', targetTab: 'dashboard' },
   { id: 'medical', order: 2, label: '2. Médical & Carton Bleu', shortLabel: 'Médical', targetTab: 'medical' },
-  { id: 'charge', order: 3, label: '3. Charge & Séances', shortLabel: 'Analyse RPE', targetTab: 'rpe' },
+  { id: 'charge', order: 3, label: '3. Charge, RPE & Séances', shortLabel: 'RPE / Séances', targetTab: 'rpe' },
   { id: 'tests', order: 4, label: '4. Tests terrain', shortLabel: 'Tests', targetTab: 'tests' },
   { id: 'matchs', order: 5, label: '5. Matchs & Compo', shortLabel: 'Matchs', targetTab: 'matches' },
   { id: 'comm', order: 6, label: '6. Chat & Sondages', shortLabel: 'Chat', targetTab: 'chat' },
@@ -32,16 +32,34 @@ export interface TutorialStep {
   description: string;
   actionHint?: string;
   inputDoneHint?: string;
+  /** Route active pendant cette étape (pour les étapes `nav`, route de départ avant le clic). */
   route: TabId;
   targetSelector: string;
   /** Sélecteur optionnel de l'élément précis à mettre visuellement en évidence quand une action est requise. */
   focusSelector?: string;
   interactionMode: TourInteractionMode;
   requiredAction?: TourActionName;
+  /** Action facultative qui affiche un état « Validé » sans verrouiller Suivant (ex. saisie RPE). */
+  optionalAction?: TourActionName;
   /** Événement qui ré-invalide une étape de saisie (ex. champ Bronco effacé ou incomplet). */
   resetAction?: TourActionName;
-  /** Bloque les clics à l'intérieur du spotlight (ex. carte « Prochain match » purement informative). */
+  /** Bloque les clics à l'intérieur du spotlight (ex. Accueil purement informatif). */
   lockSpotlightClicks?: boolean;
+  /** Pour les étapes `nav` : onglet cible dans la sidebar/menu à cliquer pour avancer immédiatement. */
+  navTargetTab?: TabId;
+  /** Pour les étapes `nav` : libellé visible de l'onglet cible (ex. « Médical »). */
+  navTargetLabel?: string;
+  /** Pour les étapes `nav` : si l'onglet cible vit dans le groupe déroulant « + Créer ». */
+  navInsideCreateMenu?: boolean;
+}
+
+export interface TourIntroCopy {
+  pose: MascotPose;
+  eyebrow: string;
+  title: string;
+  paragraphs: readonly string[];
+  startLabel: string;
+  skipLabel: string;
 }
 
 export interface TourConclusionCopy {
@@ -68,6 +86,20 @@ export function getDemoRecruitPrefill(_clubSlug?: string): DemoPlayerPrefill {
   };
 }
 
+export function getIntroCopy(_clubSlug?: string): TourIntroCopy {
+  return {
+    pose: 'welcome',
+    eyebrow: 'Visite guidée interactive · ~2 minutes',
+    title: 'Bienvenue dans votre espace staff SPR',
+    paragraphs: [
+      'Je suis la Grand’Goule, votre guide. En ~2 minutes, nous allons parcourir en conditions réelles comment piloter l’effectif, la charge d’entraînement (RPE & Wellness), le suivi médical, les tests physiques et la vie du groupe.',
+      'Vous apprendrez aussi où trouver chaque module dans le menu à gauche, avec une recrue démo prête à l’emploi.',
+    ],
+    startLabel: 'Démarrer la visite guidée',
+    skipLabel: 'Explorer directement en démo libre',
+  };
+}
+
 function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): readonly TutorialStep[] {
   const cleanName = createdPlayerName?.trim() || null;
   const recruitLabel = cleanName ?? 'votre recrue';
@@ -86,8 +118,8 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       requiredAction: 'player_created',
       title: 'Création rapide de votre recrue',
       description:
-        'Je suis la Grand’Goule, votre guide staff SPR. La fiche recrue est déjà pré-remplie (identité, poste, date de naissance et gabarit) et génère automatiquement 28 jours d’historique sRPE & Hooper.',
-      actionHint: 'Vérifiez ou ajustez un champ, puis cliquez sur « Ajouter à l’effectif ».',
+        'La fiche recrue est déjà pré-remplie (identité, poste, date de naissance et gabarit) et génère automatiquement 28 jours d’historique RPE & Wellness.',
+      actionHint: 'Cliquez sur « Ajouter à l’effectif » pour lancer le parcours.',
     },
 
     /* 2. Poste de pilotage & alertes (Accueil) */
@@ -99,14 +131,33 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       route: 'dashboard',
       targetSelector: '[data-tour="dashboard-pilotage"]',
       lockSpotlightClicks: true,
-      title: 'Poste de pilotage & alertes avant séance',
+      title: 'Poste de pilotage & alertes',
       description: cleanName
-        ? `${cleanName} est immédiatement intégré au club ! Cet accueil réunit le prochain match de Fédérale 3, la disponibilité des 4 équipes actives, la météo gazon et les alertes médicales ou de charge.`
-        : 'Cet accueil réunit en un coup d’œil le prochain match de Fédérale 3, la disponibilité des 4 équipes actives, la météo gazon et les alertes médicales ou de charge.',
+        ? `${cleanName} est intégré au club ! Cet accueil réunit le prochain match de Fédérale 3, la disponibilité des 4 équipes, la météo gazon et les alertes médicales ou de charge.`
+        : 'Cet accueil réunit en un coup d’œil le prochain match de Fédérale 3, la disponibilité des 4 équipes, la météo gazon et les alertes médicales ou de charge.',
       actionHint: 'Consultez la vue d’ensemble puis cliquez sur Suivant.',
     },
 
-    /* 3. Suivi médical & protocole Carton Bleu FFR */
+    /* 3. Navigation guidée -> Médical */
+    {
+      id: 'nav-to-medical',
+      chapter: 'medical',
+      pose: 'guide',
+      interactionMode: 'nav',
+      route: 'dashboard',
+      navTargetTab: 'medical',
+      navTargetLabel: 'Médical',
+      navInsideCreateMenu: true,
+      targetSelector: '[data-tour="nav-medical"]',
+      focusSelector: '[data-tour="nav-medical"]',
+      requiredAction: 'nav_medical_clicked',
+      title: 'Ouvrir le suivi Médical',
+      description:
+        'Clique sur « Médical » dans le menu à gauche pour accéder au suivi des blessures, cartons disciplinaires et Carton Bleu FFR.',
+      actionHint: 'Clique directement sur « Médical » en surbrillance dans le menu.',
+    },
+
+    /* 4. Suivi médical & protocole Carton Bleu FFR */
     {
       id: 'medical-hub',
       chapter: 'medical',
@@ -114,14 +165,49 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       interactionMode: 'info',
       route: 'medical',
       targetSelector: '[data-tour="medical-workspace"]',
-      title: 'Suivi médical & protocole Carton Bleu FFR',
+      title: 'Médical & Carton Bleu FFR',
       description:
-        'Centralisez les blessures par phase de réathlétisation (critères de reprise & journal EVA), les cartons disciplinaires et le protocole commotion Carton Bleu FFR (6 paliers GRTP et dates seuils automatiques).',
+        'Centralisez les blessures par phase de réathlétisation (critères & douleur EVA), les cartons Jaunes/Rouges et le protocole commotion Carton Bleu FFR (6 paliers GRTP automatiques).',
       actionHint:
-        'Vous pouvez basculer sur « Cartons » ou ouvrir « Carton Bleu FFR », puis cliquez sur Suivant.',
+        'Testez « Cartons » ou ouvrez « + Carton Bleu FFR », puis cliquez sur Suivant.',
     },
 
-    /* 4. Analyse de charge (sRPE, Hooper, graphique multi-courbes) */
+    /* 5. Navigation guidée -> RPE / Wellness */
+    {
+      id: 'nav-to-rpe',
+      chapter: 'charge',
+      pose: 'guide',
+      interactionMode: 'nav',
+      route: 'medical',
+      navTargetTab: 'rpe',
+      navTargetLabel: 'RPE / Wellness',
+      navInsideCreateMenu: true,
+      targetSelector: '[data-tour="nav-rpe"]',
+      focusSelector: '[data-tour="nav-rpe"]',
+      requiredAction: 'nav_rpe_clicked',
+      title: 'Ouvrir RPE / Wellness',
+      description:
+        'Clique sur « RPE / Wellness » dans le menu à gauche pour découvrir la saisie de charge d’entraînement et le suivi bien-être.',
+      actionHint: 'Clique directement sur « RPE / Wellness » en surbrillance dans le menu.',
+    },
+
+    /* 6. Pédagogie terrain : Saisie RPE × Durée & Wellness */
+    {
+      id: 'rpe-saisie-entry',
+      chapter: 'charge',
+      pose: 'effort',
+      interactionMode: 'info',
+      route: 'rpe',
+      targetSelector: '[data-tour="rpe-saisie-zone"]',
+      optionalAction: 'rpe_wellness_submitted',
+      title: 'RPE × Durée = Charge de séance',
+      description:
+        'Le RPE (1 à 10) mesure la difficulté ressentie × la durée (ex. 7 × 75 min = 525 UA) pour savoir qui encaisse trop ou pas assez. L’onglet Wellness (Hooper : Sommeil, Fatigue, Stress, Courbatures) repère un joueur dans le dur avant blessure.',
+      actionHint: `Ajustez RPE ou durée pour ${recruitLabel} et cliquez « Enregistrer », ou passez à Suivant.`,
+      inputDoneHint: 'Charge enregistrée ! Cliquez sur Suivant pour lire les courbes.',
+    },
+
+    /* 7. Lecture des courbes, Wellness & ACWR */
     {
       id: 'rpe-analysis',
       chapter: 'charge',
@@ -129,13 +215,14 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       interactionMode: 'info',
       route: 'rpe',
       targetSelector: '[data-tour="rpe-analysis-zone"]',
-      title: `Analyse de charge 28j & Hooper ${recruitPossessive}`,
-      description: `Les 6 KPI se déplient au clic pour identifier chaque joueur en surcharge. Le graphique affiche déjà les 28 jours complets de ${recruitLabel} : charge sRPE, ACWR, bien-être Hooper et météo terrain.`,
+      title: `Courbes, Wellness & ACWR ${recruitPossessive}`,
+      description:
+        'L’ACWR compare la charge de la semaine aux 4 dernières : en vert le joueur est prêt, en rouge un pic de fatigue signale un risque de blessure à adapter sur le terrain. Activez Hooper et Météo sur le graphique.',
       actionHint:
-        'Testez un KPI (Effectif, Risque élevé) ou activez Sommeil, Fatigue, Stress, Courbatures et Pluie.',
+        'Dépliez « RPE moyen » ou survolez une courbe (bouton « ? » disponible en haut), puis Suivant.',
     },
 
-    /* 5. Heatmap ACWR 14j & Tableau de risque */
+    /* 8. Heatmap ACWR 14j & Tableau de risque */
     {
       id: 'rpe-heatmap-risk',
       chapter: 'charge',
@@ -143,13 +230,32 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       interactionMode: 'info',
       route: 'rpe',
       targetSelector: '[data-tour="rpe-heatmap-risk"]',
-      title: 'Heatmap ACWR 14j & Tableau de risque',
+      title: 'Heatmap 14j & Tableau de risque',
       description:
-        'La Heatmap ACWR suit chaque séance sur 14 jours ; le tableau de risque classe instantanément tout l’effectif par ACWR, charge aiguë/chronique, monotonie, contrainte et Hooper, avec export CSV en 1 clic.',
-      actionHint: 'Cliquez sur une cellule de la heatmap pour lire le détail d’une journée, puis Suivant.',
+        'La Heatmap visualise chaque journée sur 14 jours ; le tableau classe tout l’effectif par risque de fatigue, charge et Hooper, avec export CSV en 1 clic.',
+      actionHint: 'Cliquez sur une cellule de la heatmap pour lire le détail, puis Suivant.',
     },
 
-    /* 6. Planification d'une séance terrain */
+    /* 9. Navigation guidée -> Séances */
+    {
+      id: 'nav-to-seances',
+      chapter: 'charge',
+      pose: 'guide',
+      interactionMode: 'nav',
+      route: 'rpe',
+      navTargetTab: 'seances',
+      navTargetLabel: 'Séances',
+      navInsideCreateMenu: true,
+      targetSelector: '[data-tour="nav-seances"]',
+      focusSelector: '[data-tour="nav-seances"]',
+      requiredAction: 'nav_seances_clicked',
+      title: 'Ouvrir les Séances terrain',
+      description:
+        'Clique sur « Séances » dans le menu à gauche pour planifier et suivre les entraînements collectifs.',
+      actionHint: 'Clique directement sur « Séances » en surbrillance dans le menu.',
+    },
+
+    /* 10. Planification d'une séance terrain */
     {
       id: 'seances-planning',
       chapter: 'charge',
@@ -159,11 +265,30 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       targetSelector: '[data-tour="seances-overview"]',
       title: 'Planification d’une séance terrain',
       description:
-        'Structurez vos entraînements par blocs (échauffement, conquête, collectif…) avec calcul automatique de la durée, du RPE cible pondéré et de la charge estimée en UA.',
-      actionHint: 'Vous pouvez ouvrir « Nouvelle séance » pour tester un modèle, puis cliquez sur Suivant.',
+        'Structurez vos séances par blocs (échauffement, conquête, collectif…) avec calcul automatique de la durée, du RPE cible et de la charge estimée en UA.',
+      actionHint: 'Testez « Nouvelle séance » (elle apparaît en tête de liste), puis cliquez sur Suivant.',
     },
 
-    /* 7. Tests physiques : saisie Bronco -> calcul MAS en direct */
+    /* 11. Navigation guidée -> Tests physiques */
+    {
+      id: 'nav-to-tests',
+      chapter: 'tests',
+      pose: 'guide',
+      interactionMode: 'nav',
+      route: 'seances',
+      navTargetTab: 'tests',
+      navTargetLabel: 'Tests physiques',
+      navInsideCreateMenu: true,
+      targetSelector: '[data-tour="nav-tests"]',
+      focusSelector: '[data-tour="nav-tests"]',
+      requiredAction: 'nav_tests_clicked',
+      title: 'Ouvrir les Tests physiques',
+      description:
+        'Clique sur « Tests physiques » dans le menu à gauche pour saisir un test Bronco et comparer les campagnes.',
+      actionHint: 'Clique directement sur « Tests physiques » en surbrillance dans le menu.',
+    },
+
+    /* 12. Tests physiques : saisie Bronco -> calcul MAS en direct */
     {
       id: 'tests-bronco-entry',
       chapter: 'tests',
@@ -174,15 +299,15 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       focusSelector: '#te-bronco',
       requiredAction: 'tests_bronco_valid',
       resetAction: 'tests_bronco_invalid',
-      title: `Saisie Bronco → calcul MAS en direct`,
+      title: 'Saisie Bronco → MAS en direct',
       description: cleanName
-        ? `La saisie est déjà calée sur ${cleanName}. Tapez un chrono Bronco 1 200 m au format m:ss (ex. 5:00 ou 4:45) : sa MAS en m/s et km/h est calculée instantanément avec le repère du poste.`
-        : 'Au bord du terrain, tapez un chrono Bronco 1 200 m au format m:ss (ex. 5:00 ou 4:45) : la MAS en m/s et km/h est calculée instantanément avec le repère du poste.',
-      actionHint: 'Tapez un temps valide au format m:ss (ex. 5:00) dans le champ Bronco pour débloquer Suivant.',
-      inputDoneHint: 'MAS calculée en direct ! Cliquez sur Suivant pour voir les écarts inter-campagnes.',
+        ? `La saisie est pré-ouverte sur ${cleanName}. Tapez un chrono Bronco 1 200 m au format m:ss (ex. 5:00) : sa vitesse aérobie (MAS) est calculée instantanément.`
+        : 'Tapez un chrono Bronco 1 200 m au format m:ss (ex. 5:00) : la vitesse aérobie (MAS) est calculée instantanément avec le repère du poste.',
+      actionHint: 'Tapez un temps valide (ex. 5:00) dans le champ Bronco pour débloquer Suivant.',
+      inputDoneHint: 'MAS calculée en direct ! Cliquez sur Suivant pour comparer les campagnes.',
     },
 
-    /* 8. Écarts inter-campagnes & Export PDF / CSV */
+    /* 13. Écarts inter-campagnes & Export PDF / CSV */
     {
       id: 'tests-compare',
       chapter: 'tests',
@@ -190,13 +315,32 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       interactionMode: 'info',
       route: 'tests',
       targetSelector: '[data-tour="tests-compare-zone"]',
-      title: 'Écarts inter-campagnes & Export PDF / CSV',
+      title: 'Comparaison inter-campagnes',
       description:
-        'Comparez deux campagnes côte à côte (Août vs Décembre) : progressions Avants vs Trois-quarts et écarts Δ individuels en vert/rouge sur les 6 tests terrain, prêts à exporter en PDF A4 ou CSV.',
-      actionHint: 'Parcourez les progressions ou testez les exports, puis cliquez sur Suivant.',
+        'Comparez Août vs Décembre : progressions Avants vs Trois-quarts, Sprint Momentum (kg·m/s) et écarts individuels en vert/orange, prêts à exporter en PDF A4 ou CSV.',
+      actionHint: 'Parcourez les écarts ou testez les exports, puis cliquez sur Suivant.',
     },
 
-    /* 9. Feuille de match & composition XV */
+    /* 14. Navigation guidée -> Matchs */
+    {
+      id: 'nav-to-matches',
+      chapter: 'matchs',
+      pose: 'guide',
+      interactionMode: 'nav',
+      route: 'tests',
+      navTargetTab: 'matches',
+      navTargetLabel: 'Matchs',
+      navInsideCreateMenu: false,
+      targetSelector: '[data-tour="nav-matches"]',
+      focusSelector: '[data-tour="nav-matches"]',
+      requiredAction: 'nav_matches_clicked',
+      title: 'Ouvrir Matchs & Compo',
+      description:
+        'Clique sur « Matchs » dans le menu à gauche pour composer la feuille de match XV/X et voir le classement.',
+      actionHint: 'Clique directement sur « Matchs » en surbrillance dans le menu.',
+    },
+
+    /* 15. Feuille de match & composition XV */
     {
       id: 'matches-lineup',
       chapter: 'matchs',
@@ -204,13 +348,32 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       interactionMode: 'info',
       route: 'matches',
       targetSelector: '[data-tour="matches-lineup-workspace"]',
-      title: 'Feuille de match XV/X & blocage médical',
+      title: 'Feuille de match & blocage médical',
       description:
-        'Composez vos feuilles de match (15+7 en XV, 10 en X), gérez les temps de jeu et exportez en PDF A4 : tout joueur Indisponible ou sous Carton Bleu FFR est verrouillé automatiquement.',
+        'Composez vos feuilles de match (15+7 en XV, 10 en X), gérez les minutes et exportez en PDF A4 : tout joueur Indisponible ou sous Carton Bleu FFR est verrouillé automatiquement.',
       actionHint: 'Consultez la composition XV et les joueurs verrouillés, puis cliquez sur Suivant.',
     },
 
-    /* 10. Communication staff / joueurs (Chat & sondages) */
+    /* 16. Navigation guidée -> Chat */
+    {
+      id: 'nav-to-chat',
+      chapter: 'comm',
+      pose: 'guide',
+      interactionMode: 'nav',
+      route: 'matches',
+      navTargetTab: 'chat',
+      navTargetLabel: 'Chat',
+      navInsideCreateMenu: false,
+      targetSelector: '[data-tour="nav-chat"]',
+      focusSelector: '[data-tour="nav-chat"]',
+      requiredAction: 'nav_chat_clicked',
+      title: 'Ouvrir le Chat & Sondages',
+      description:
+        'Dernière étape : clique sur « Chat » dans le menu à gauche pour découvrir les groupes et sondages du club.',
+      actionHint: 'Clique directement sur « Chat » en surbrillance dans le menu.',
+    },
+
+    /* 17. Communication staff / joueurs (Chat & sondages) */
     {
       id: 'chat-hub',
       chapter: 'comm',
@@ -218,9 +381,9 @@ function buildSteps(_clubSlug?: string, createdPlayerName?: string | null): read
       interactionMode: 'info',
       route: 'chat',
       targetSelector: '[data-tour="chat-overview"]',
-      title: 'Communication staff / joueurs & sondages',
+      title: 'Chat staff / joueurs & sondages',
       description:
-        'Échangez par équipe, par ligne ou en message direct, et créez des sondages rapides (présences entraînement, déplacements) pour coordonner tout le groupe en un seul outil.',
+        'Échangez par équipe, par ligne ou en message direct, et créez des sondages rapides (présences, déplacements) pour coordonner tout le groupe.',
       actionHint: 'Testez un vote de sondage ou « Nouveau groupe », puis cliquez sur Terminer.',
     },
   ];

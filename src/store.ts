@@ -130,6 +130,7 @@ export interface AppState {
   demoCreatedPlayerId: string | null
   demoCreatedPlayerName: string | null
   tourLockedTab: TabId | null
+  tourNavTarget: TabId | null
   lastCreatedSessionId: string | null
   lastCreatedSessionAt: number
   matchesSubTab: MatchesSubTab
@@ -208,6 +209,7 @@ let state: AppState = {
   demoCreatedPlayerId: null,
   demoCreatedPlayerName: null,
   tourLockedTab: null,
+  tourNavTarget: null,
   lastCreatedSessionId: null,
   lastCreatedSessionAt: 0,
   matchesSubTab: 'calendar',
@@ -281,14 +283,30 @@ export function toast(message: string, tone: ToastItem['tone'] = 'info') {
 
 // ---------- Navigation, Thème & Scope multi-équipes ----------
 
-let tourRouteLock: TabId | null = null
+let tourAllowedTabs: Set<TabId> | null = null
 let tourTransitionDepth = 0
 
-/** Verrouille la navigation sur un onglet donné pendant une étape du tour guidé (null = libre). */
-export function setTourRouteLock(tab: TabId | null) {
-  tourRouteLock = tab
-  if (state.tourLockedTab !== tab) {
-    setState({ tourLockedTab: tab })
+/** Verrouille la navigation sur un ou plusieurs onglets autorisés pendant le tour guidé (null = libre). */
+export function setTourRouteLock(tabs: TabId | readonly TabId[] | null) {
+  if (tabs === null) {
+    tourAllowedTabs = null
+    if (state.tourLockedTab !== null) {
+      setState({ tourLockedTab: null })
+    }
+    return
+  }
+  const list = Array.isArray(tabs) ? tabs : [tabs]
+  tourAllowedTabs = new Set(list)
+  const primary = list[0] ?? null
+  if (state.tourLockedTab !== primary) {
+    setState({ tourLockedTab: primary })
+  }
+}
+
+/** Définit l'onglet cible à mettre en avant dans la sidebar lors d'une étape de clic guidé (null = aucun). */
+export function setTourNavTarget(tab: TabId | null) {
+  if (state.tourNavTarget !== tab) {
+    setState({ tourNavTarget: tab })
   }
 }
 
@@ -303,7 +321,7 @@ export async function runTourTransition<T>(fn: () => T | Promise<T>): Promise<T>
 }
 
 function isRouteBlocked(targetTab: TabId): boolean {
-  return tourRouteLock !== null && tourTransitionDepth === 0 && targetTab !== tourRouteLock
+  return tourAllowedTabs !== null && tourTransitionDepth === 0 && !tourAllowedTabs.has(targetTab)
 }
 
 export function setTheme(theme: Theme) {
@@ -442,6 +460,7 @@ export function resetAppForTutorial() {
     srpePrefill: null,
     lastCreatedSessionId: null,
     lastCreatedSessionAt: 0,
+    tourNavTarget: null,
     matchesSubTab: 'calendar',
     testsSubTab: 'board'
   })

@@ -88,12 +88,27 @@ export default function App() {
     async (stepId: string) => {
       if (!isDemoMode) return
       await runTourTransition(async () => {
+        const isMobile = typeof window !== 'undefined' && window.innerWidth < 960
         const resetOverlays = () => {
           setSquadAddModal(null)
           openPlayerSheet(null)
           openQuickCreate(null)
           setSidebarCreateOpen(false)
           setClubInfoOpen(false)
+        }
+        const prepareCreateNav = (stayTab: 'dashboard' | 'medical' | 'rpe' | 'seances') => {
+          setSquadAddModal(null)
+          openPlayerSheet(null)
+          setClubInfoOpen(false)
+          setTeamScope('all')
+          setTab(stayTab)
+          if (isMobile) {
+            setSidebarCreateOpen(false)
+            openQuickCreate('menu')
+          } else {
+            openQuickCreate(null)
+            setSidebarCreateOpen(true)
+          }
         }
 
         switch (stepId) {
@@ -116,10 +131,27 @@ export default function App() {
             await nextFrame()
             return
           }
+          case 'nav-to-medical': {
+            prepareCreateNav('dashboard')
+            await nextFrame()
+            return
+          }
           case 'medical-hub': {
             resetOverlays()
             setTeamScope('all')
             goToMedical('injuries')
+            await nextFrame()
+            return
+          }
+          case 'nav-to-rpe': {
+            prepareCreateNav('medical')
+            await nextFrame()
+            return
+          }
+          case 'rpe-saisie-entry': {
+            resetOverlays()
+            setTeamScope('all')
+            goToRpe('saisie')
             await nextFrame()
             return
           }
@@ -141,10 +173,20 @@ export default function App() {
             await nextFrame()
             return
           }
+          case 'nav-to-seances': {
+            prepareCreateNav('rpe')
+            await nextFrame()
+            return
+          }
           case 'seances-planning': {
             resetOverlays()
             setTeamScope('all')
             setTab('seances')
+            await nextFrame()
+            return
+          }
+          case 'nav-to-tests': {
+            prepareCreateNav('seances')
             await nextFrame()
             return
           }
@@ -164,10 +206,24 @@ export default function App() {
             await nextFrame()
             return
           }
+          case 'nav-to-matches': {
+            resetOverlays()
+            setTeamScope('all')
+            setTab('tests')
+            await nextFrame()
+            return
+          }
           case 'matches-lineup': {
             resetOverlays()
             setTeamScope('all')
             setMatchesSubTab('lineup')
+            setTab('matches')
+            await nextFrame()
+            return
+          }
+          case 'nav-to-chat': {
+            resetOverlays()
+            setTeamScope('all')
             setTab('matches')
             await nextFrame()
             return
@@ -220,6 +276,48 @@ export default function App() {
 
   const inCreateView =
     s.tab === 'rpe' || s.tab === 'seances' || s.tab === 'tests' || s.tab === 'medical'
+  const navTarget = s.tourNavTarget
+
+  const handleCreateOptionClick = (opt: (typeof CREATE_MENU_OPTIONS)[number]) => {
+    setSidebarCreateOpen(false)
+    if (opt.id === 'medical') {
+      goToMedical('injuries')
+      emitTourAction('nav_medical_clicked')
+      return
+    }
+    if (opt.id === 'rpe') {
+      goToRpe(navTarget === 'rpe' ? 'saisie' : 'donnees')
+      emitTourAction('nav_rpe_clicked')
+      return
+    }
+    if (opt.id === 'seances') {
+      setTab('seances')
+      emitTourAction('nav_seances_clicked')
+      return
+    }
+    if (opt.id === 'tests') {
+      if (navTarget === 'tests') setTestsSubTab('entry')
+      setTab('tests')
+      emitTourAction('nav_tests_clicked')
+      return
+    }
+    opt.open()
+  }
+
+  const handleNavTabClick = (tabId: (typeof NAV_TABS)[number]['id']) => {
+    if (tabId === 'matches') {
+      if (navTarget === 'matches') setMatchesSubTab('lineup')
+      setTab('matches')
+      emitTourAction('nav_matches_clicked')
+      return
+    }
+    if (tabId === 'chat') {
+      setTab('chat')
+      emitTourAction('nav_chat_clicked')
+      return
+    }
+    setTab(tabId)
+  }
 
   if (isDemoMode && demoSession.active && demoSession.status === 'locked') {
     return <DemoGate />
@@ -271,7 +369,7 @@ export default function App() {
           />
         )}
 
-        <nav className="sidebar-nav" aria-label="Onglets">
+        <nav className="sidebar-nav" aria-label="Onglets" data-tour="sidebar-nav-list">
           {/* Bouton « + » Créer déroulant : RPE, Séances, Wellness, Tests physiques, Médical */}
           <div className="side-create-wrap" data-tour="quick-create-menu">
             <button
@@ -282,6 +380,7 @@ export default function App() {
               aria-expanded={!mini ? createOpen : undefined}
               aria-controls={!mini ? 'side-create-options' : undefined}
               aria-current={inCreateView ? 'page' : undefined}
+              data-tour-locked={navTarget !== null ? 'Cliquez sur l’onglet mis en avant' : undefined}
               title={mini ? 'Créer (RPE / Wellness, Séances, Tests physiques, Médical)' : undefined}
               onClick={() => {
                 emitTourAction('quick_create_opened')
@@ -313,59 +412,55 @@ export default function App() {
                 role="group"
                 aria-label="Options Créer"
               >
-                {CREATE_MENU_OPTIONS.map(opt => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className="side-sub-btn"
-                    data-tour={opt.id === 'tests' ? 'nav-tests' : undefined}
-                    aria-current={s.tab === opt.tab ? 'page' : undefined}
-                    onClick={() => {
-                      if (opt.id === 'tests') emitTourAction('nav_tests_clicked')
-                      setSidebarCreateOpen(false)
-                      opt.open()
-                    }}
-                  >
-                    <Icon name={opt.icon} size={16} />
-                    <span style={{ flex: 1 }}>{opt.label}</span>
-                    {opt.id === 'medical' && activeMedicalCount > 0 && (
-                      <span className="side-count num">{activeMedicalCount}</span>
-                    )}
-                  </button>
-                ))}
+                {CREATE_MENU_OPTIONS.map(opt => {
+                  const isTarget = navTarget === opt.tab
+                  const isLocked = navTarget !== null && !isTarget
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`side-sub-btn${isTarget ? ' demo-tour-nav-target' : ''}`}
+                      data-tour={`nav-${opt.id}`}
+                      data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
+                      aria-current={s.tab === opt.tab ? 'page' : undefined}
+                      onClick={() => handleCreateOptionClick(opt)}
+                    >
+                      <Icon name={opt.icon} size={16} />
+                      <span style={{ flex: 1 }}>{opt.label}</span>
+                      {opt.id === 'medical' && activeMedicalCount > 0 && (
+                        <span className="side-count num">{activeMedicalCount}</span>
+                      )}
+                    </button>
+                  )
+                })}
               </div>
             )}
           </div>
 
-          {NAV_TABS.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              className="side-tab"
-              data-tour={
-                item.id === 'matches'
-                  ? 'nav-matches'
-                  : item.id === 'chat'
-                  ? 'nav-chat'
-                  : undefined
-              }
-              title={mini ? item.label : undefined}
-              aria-current={s.tab === item.id ? 'page' : undefined}
-              onClick={() => {
-                if (item.id === 'matches') emitTourAction('nav_matches_clicked')
-                if (item.id === 'chat') emitTourAction('nav_chat_clicked')
-                setTab(item.id)
-              }}
-            >
-              <Icon name={item.icon} size={19} />
-              <span className="hide-mini">{item.label}</span>
-            </button>
-          ))}
+          {NAV_TABS.map(item => {
+            const isTarget = navTarget === item.id
+            const isLocked = navTarget !== null && !isTarget
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`side-tab${isTarget ? ' demo-tour-nav-target' : ''}`}
+                data-tour={`nav-${item.id}`}
+                data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
+                title={mini ? item.label : undefined}
+                aria-current={s.tab === item.id ? 'page' : undefined}
+                onClick={() => handleNavTabClick(item.id)}
+              >
+                <Icon name={item.icon} size={19} />
+                <span className="hide-mini">{item.label}</span>
+              </button>
+            )
+          })}
         </nav>
 
         <div className="sidebar-footer">
           <span className="demo-chip-side hide-mini">
-            {s.supabaseLive ? 'Espace club connecté' : 'Mode Démo · simulé'}
+            {s.supabaseLive ? 'Espace club connecté' : 'DONNÉES DÉMO'}
           </span>
 
           <button
@@ -502,32 +597,27 @@ export default function App() {
 
       {/* Barre basse mobile : 6 onglets plats */}
       <nav className="bottom-nav" aria-label="Navigation mobile" data-tour="nav-sidebar">
-        {NAV_TABS.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            className="bottom-tab"
-            data-tour={
-              item.id === 'matches'
-                ? 'nav-matches'
-                : item.id === 'chat'
-                ? 'nav-chat'
-                : undefined
-            }
-            aria-current={s.tab === item.id ? 'page' : undefined}
-            onClick={() => {
-              if (item.id === 'matches') emitTourAction('nav_matches_clicked')
-              if (item.id === 'chat') emitTourAction('nav_chat_clicked')
-              setTab(item.id)
-            }}
-          >
-            <Icon name={item.icon} size={20} />
-            <span>{item.shortLabel}</span>
-            {item.id === 'medical' && activeMedicalCount > 0 && (
-              <span className="tab-badge num">{activeMedicalCount}</span>
-            )}
-          </button>
-        ))}
+        {NAV_TABS.map(item => {
+          const isTarget = navTarget === item.id
+          const isLocked = navTarget !== null && !isTarget
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`bottom-tab${isTarget ? ' demo-tour-nav-target' : ''}`}
+              data-tour={`nav-${item.id}`}
+              data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
+              aria-current={s.tab === item.id ? 'page' : undefined}
+              onClick={() => handleNavTabClick(item.id)}
+            >
+              <Icon name={item.icon} size={20} />
+              <span>{item.shortLabel}</span>
+              {item.id === 'medical' && activeMedicalCount > 0 && (
+                <span className="tab-badge num">{activeMedicalCount}</span>
+              )}
+            </button>
+          )
+        })}
       </nav>
 
       {s.selectedPlayerId && <PlayerSheet playerId={s.selectedPlayerId} />}

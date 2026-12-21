@@ -5,6 +5,9 @@ export type TourActionName =
   | 'dispo_filter_clicked'
   | 'player_sheet_opened'
   | 'player_tab_switched'
+  | 'nav_medical_clicked'
+  | 'nav_rpe_clicked'
+  | 'nav_seances_clicked'
   | 'nav_matches_clicked'
   | 'nav_tests_clicked'
   | 'tests_entry_opened'
@@ -23,6 +26,9 @@ const VALID_ACTIONS = new Set<string>([
   'dispo_filter_clicked',
   'player_sheet_opened',
   'player_tab_switched',
+  'nav_medical_clicked',
+  'nav_rpe_clicked',
+  'nav_seances_clicked',
   'nav_matches_clicked',
   'nav_tests_clicked',
   'tests_entry_opened',

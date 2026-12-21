@@ -1,4 +1,4 @@
-/* Tour guidé démo — Dark-First mat SPR, Grand'Goule libre & détourée dans la sidebar, bulle organique, zéro glow, zéro chevauchement. */
+/* Tour guidé démo — Dark-First mat SPR, Grand'Goule libre & détourée en bas de sidebar, bulle organique, zéro glow, zéro chevauchement. */
 
 /* Évite le double assombrissement des tiroirs/modales ouverts pendant le tour (le blocker gère le voile). */
 body.demo-tour-active .sheet-backdrop {
@@ -8,6 +8,13 @@ body.demo-tour-active .sheet-backdrop {
 /* Supprime le fade-in d'opacité 0 lors des changements de route pendant le tour (zéro flash sombre). */
 body.demo-tour-active .page-content {
   animation: none !important;
+}
+
+/* Libère proprement le bas de la sidebar pour Grand'Goule + bulle (zéro superposition visuelle). */
+body.demo-tour-active .sidebar-footer {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Entrée rapide sans translation latérale sur les tiroirs pendant le tour pour synchronisation 0 ms du spotlight. */
@@ -24,7 +31,7 @@ body.demo-tour-active .sheet-panel {
   }
 }
 
-/* Fond assombri mat (~58 %) autour du spotlight et sur la colonne de la sidebar. */
+/* Fond assombri mat (~58 %) autour du spotlight. */
 .demo-tour-blocker {
   position: fixed;
   z-index: 950;
@@ -37,13 +44,6 @@ body.demo-tour-active .sheet-panel {
 
 .demo-tour-blocker-full {
   inset: 0;
-}
-
-.demo-tour-blocker-sidebar {
-  top: 0;
-  left: 0;
-  width: var(--side-w, 292px);
-  height: 100vh;
 }
 
 .demo-tour-click-shield {
@@ -67,6 +67,41 @@ body.demo-tour-active .sheet-panel {
 
 .demo-tour-ring.is-instant {
   transition: none !important;
+}
+
+.demo-tour-ring.is-nav-ring {
+  border-radius: 12px;
+  animation: tourNavRingPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes tourNavRingPulse {
+  0%,
+  100% {
+    border-color: var(--accent);
+  }
+  50% {
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  }
+}
+
+/* Mise en surbrillance matte de l'onglet cible dans la sidebar / menu mobile (zéro glow). */
+.demo-tour-nav-target {
+  position: relative;
+  background: var(--accent-soft) !important;
+  color: var(--text-primary) !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  animation: tourNavTargetPulse 1.5s ease-in-out infinite;
+}
+
+@keyframes tourNavTargetPulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+  50% {
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, var(--border));
+  }
 }
 
 /* Mise en évidence sobre et matte de l'élément précis à cliquer/saisir quand une action est requise. */
@@ -99,11 +134,11 @@ body.demo-tour-active .sheet-panel {
 }
 
 [data-tour-locked] {
-  opacity: 0.66;
+  opacity: 0.56;
 }
 
 [data-tour-locked]:hover {
-  opacity: 0.78;
+  opacity: 0.72;
 }
 
 .demo-tour-locked-tip {
@@ -155,7 +190,6 @@ body.demo-tour-active .sheet-panel {
 
 /* ========== Scène compagnon Grand'Goule + Bulle organique ========== */
 
-/* Desktop (>= 960 px) : ancrage STRICT à l'intérieur de la colonne sidebar gauche (292 px) -> zéro chevauchement. */
 .demo-tour-stage {
   position: fixed;
   z-index: 960;
@@ -167,12 +201,23 @@ body.demo-tour-active .sheet-panel {
   color: var(--text-primary);
 }
 
+/* Desktop (>= 960 px) : ancrage FIXE en bas de la colonne sidebar gauche, strictement sous les onglets de navigation. */
 .demo-tour-stage.is-sidebar {
   left: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: min(256px, calc(var(--side-w, 292px) - 28px));
-  max-height: calc(100vh - 20px);
+  bottom: 12px;
+  top: auto;
+  transform: none;
+  width: min(252px, calc(var(--side-w, 292px) - 32px));
+  max-height: var(--tour-sidebar-max-h, calc(100vh - 330px));
+}
+
+/* Décalage propre à droite de la sidebar uniquement quand un onglet déplié ne laisse pas assez de hauteur sous le menu. */
+.demo-tour-stage.is-beside-nav {
+  left: calc(var(--side-w, 292px) + 18px);
+  bottom: auto;
+  transform: none;
+  width: 274px;
+  max-height: calc(100vh - 32px);
 }
 
 /* Mobile / petit écran sans sidebar (< 960 px) : ancrage compact en bas d'écran. */
@@ -216,8 +261,8 @@ body.demo-tour-active .sheet-panel {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 13px 14px 11px;
+  gap: 8px;
+  padding: 12px 14px 10px;
   background: var(--surface-elevated);
   border: 1.5px solid color-mix(in srgb, var(--border) 55%, var(--text-secondary) 45%);
   border-radius: 26px 22px 28px 20px;
@@ -253,15 +298,12 @@ body.demo-tour-active .sheet-panel {
 .demo-tour-bubble-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-}
-
-.demo-tour-stage.is-sidebar .demo-tour-bubble-body {
-  max-height: calc(100vh - 280px);
+  max-height: var(--tour-bubble-body-max-h, 280px);
 }
 
 .demo-tour-stage.is-mobile .demo-tour-bubble {
@@ -271,7 +313,7 @@ body.demo-tour-active .sheet-panel {
 }
 
 .demo-tour-stage.is-mobile .demo-tour-bubble-body {
-  max-height: 36vh;
+  max-height: 34vh;
 }
 
 .demo-tour-topbar {
@@ -361,7 +403,7 @@ body.demo-tour-active .sheet-panel {
 .demo-tour-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 14.5px;
   line-height: 1.22;
   font-weight: 700;
   color: var(--text-primary);
@@ -369,21 +411,21 @@ body.demo-tour-active .sheet-panel {
 
 .demo-tour-message {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.46;
+  font-size: 12.2px;
+  line-height: 1.44;
   color: var(--text-primary);
 }
 
-/* Consigne d'action explicite + pill Action requise / Validé */
+/* Consigne d'action explicite + pill Action requise / Navigation guidée / Validé */
 .demo-tour-hint {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 5px;
-  font-size: 11.6px;
-  line-height: 1.4;
+  gap: 4px;
+  font-size: 11.4px;
+  line-height: 1.38;
   color: var(--text-secondary);
-  padding: 8px 10px;
+  padding: 7px 9px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -406,7 +448,7 @@ body.demo-tour-active .sheet-panel {
   gap: 5px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 9.8px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -426,13 +468,13 @@ body.demo-tour-active .sheet-panel {
   display: block;
 }
 
-/* Pied de bulle : barre Précédent / Suivant + lien texte discret dessous */
+/* Pied de bulle : barre Précédent / Suivant + liens discrets dessous */
 .demo-tour-footer {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 7px;
-  padding-top: 8px;
+  gap: 6px;
+  padding-top: 7px;
   border-top: 1px solid var(--border);
   flex: none;
 }
@@ -447,17 +489,36 @@ body.demo-tour-active .sheet-panel {
 .demo-tour-nav-btns .btn {
   border-radius: 999px;
   flex: 1;
-  min-height: 34px;
-  padding: 0 12px;
-  font-size: 12.5px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
-.demo-tour-skip-link {
+.demo-tour-nav-wait-btn {
+  flex: 1.5 !important;
+  font-size: 11.4px !important;
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border)) !important;
+  color: var(--text-primary) !important;
+  opacity: 0.88 !important;
+  cursor: default !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.demo-tour-footer-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.demo-tour-skip-link,
+.demo-tour-pass-step-link {
   appearance: none;
   background: none;
   border: none;
   padding: 2px 4px;
-  align-self: center;
   font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 500;
@@ -467,38 +528,59 @@ body.demo-tour-active .sheet-panel {
   transition: color 140ms ease;
 }
 
+.demo-tour-pass-step-link {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 .demo-tour-skip-link:hover,
-.demo-tour-skip-link:focus-visible {
+.demo-tour-skip-link:focus-visible,
+.demo-tour-pass-step-link:hover,
+.demo-tour-pass-step-link:focus-visible {
   color: var(--text-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
   outline: none;
 }
 
-/* Compactage léger sur laptop 14" / hauteur <= 760 px */
-@media (max-height: 760px) and (min-width: 960px) {
+/* Bouton principal rouge club SPR (mat, zéro glow) */
+.demo-tour-btn-red {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid transparent !important;
+  font-weight: 700;
+  transition: background 140ms ease, transform 120ms ease;
+}
+
+.demo-tour-btn-red:hover:not(:disabled),
+.demo-tour-btn-red:focus-visible {
+  background: var(--accent-hover) !important;
+  opacity: 1 !important;
+}
+
+/* Compactage léger sur laptop 14" / hauteur <= 800 px */
+@media (max-height: 800px) and (min-width: 960px) {
   .demo-tour-bubble {
-    padding: 11px 13px 9px;
-    gap: 7px;
+    padding: 10px 12px 9px;
+    gap: 6px;
   }
   .demo-tour-bubble-body {
-    gap: 6px;
-    max-height: calc(100vh - 236px);
+    gap: 5px;
   }
   .demo-tour-title {
-    font-size: 14.2px;
+    font-size: 13.8px;
   }
   .demo-tour-message {
-    font-size: 12px;
-    line-height: 1.4;
+    font-size: 11.8px;
+    line-height: 1.38;
   }
   .demo-tour-hint {
-    padding: 6px 9px;
-    font-size: 11.2px;
+    padding: 6px 8px;
+    font-size: 11px;
   }
 }
 
-/* ========== Modale Conclusion (Grand'Goule libre + badge vert Visite terminée) ========== */
+/* ========== Modales Intro & Conclusion (Grand'Goule libre + détourée) ========== */
 .demo-tour-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -507,7 +589,7 @@ body.demo-tour-active .sheet-panel {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
   font-family: var(--font-sans);
@@ -517,34 +599,52 @@ body.demo-tour-active .sheet-panel {
 
 .demo-tour-modal-card {
   width: 100%;
-  max-width: 548px;
+  max-width: 556px;
   max-height: calc(100vh - 36px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 22px 24px 24px;
+  padding: 22px 24px 22px;
   background: var(--surface);
   border: 1.5px solid color-mix(in srgb, var(--border) 68%, var(--text-secondary) 32%);
   border-radius: 26px 22px 26px 22px;
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.44);
   animation: tourBubbleIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.demo-tour-modal-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.demo-tour-intro-card {
+  max-width: 540px;
 }
 
-.demo-tour-modal-mascot {
+.demo-tour-modal-head,
+.demo-tour-intro-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.demo-tour-modal-mascot,
+.demo-tour-intro-mascot {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin: -8px 0 -4px -6px;
+  margin: -10px 0 -6px -8px;
   background: transparent;
   border: none;
+}
+
+.demo-tour-intro-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.demo-tour-intro-skip {
+  align-self: center;
+  padding: 6px 10px;
+  font-size: 12.5px;
 }
 
 .demo-tour-modal-head-text {
@@ -713,6 +813,8 @@ body.demo-tour-active .sheet-panel {
   .demo-tour-modal-backdrop,
   .demo-tour-modal-card,
   .demo-tour-action-pulse,
+  .demo-tour-nav-target,
+  .demo-tour-ring.is-nav-ring,
   .demo-tour-locked-tip,
   body.demo-tour-active .sheet-panel {
     animation: none !important;
@@ -729,7 +831,8 @@ body.demo-tour-active .sheet-panel {
     padding: 18px;
     border-radius: 20px;
   }
-  .demo-tour-modal-head {
+  .demo-tour-modal-head,
+  .demo-tour-intro-hero {
     gap: 10px;
   }
   .demo-tour-modal-title {

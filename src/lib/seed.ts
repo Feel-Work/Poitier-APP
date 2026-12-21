@@ -293,7 +293,7 @@ export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: S
           rpe,
           dureeMin: duree,
           chargeUA,
-          note: 'Simulation démo (rythme fédéral type)',
+          note: 'Données démo (rythme fédéral type)',
           isDemo: true
         })
       }
@@ -317,7 +317,7 @@ export function buildDemoWellnessAndSrpe(): { wellness: WellnessEntry[]; srpe: S
           stress,
           courbatures,
           total,
-          note: 'Simulation démo',
+          note: 'Données démo',
           isDemo: true
         })
       }

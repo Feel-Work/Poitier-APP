@@ -72,6 +72,8 @@ export function RpePage() {
     srpePrefill
   } = useApp()
 
+  const [guideOpen, setGuideOpen] = useState(false)
+
   const scoped = useMemo(() => scopedPlayers(players, teamScope), [players, teamScope])
   const scopedIds = useMemo(() => new Set(scoped.map(p => p.id)), [scoped])
 
@@ -98,6 +100,17 @@ export function RpePage() {
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
             <h1 className="page-title">RPE / Wellness</h1>
             {hasDemoRpe && <DemoBadge label="DONNÉES DÉMO" />}
+            <button
+              type="button"
+              className={`rpe-help-trigger${guideOpen ? ' on' : ''}`}
+              aria-expanded={guideOpen}
+              aria-controls="rpe-coach-guide"
+              title="Comprendre RPE, Wellness et ACWR en 30 secondes"
+              onClick={() => setGuideOpen(o => !o)}
+            >
+              <span className="rpe-help-q" aria-hidden="true">?</span>
+              <span>Repères coach</span>
+            </button>
           </div>
         </div>
         <Seg
@@ -111,6 +124,47 @@ export function RpePage() {
           ]}
         />
       </div>
+
+      {guideOpen && (
+        <section id="rpe-coach-guide" className="card rpe-coach-guide" aria-label="Repères RPE, Wellness et ACWR">
+          <div className="row-between">
+            <strong style={{ fontSize: 14 }}>Comprendre RPE, Wellness &amp; ACWR (langage terrain)</strong>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ width: 26, height: 26 }}
+              onClick={() => setGuideOpen(false)}
+              aria-label="Fermer les repères coach"
+            >
+              <Icon name="close" size={13} />
+            </button>
+          </div>
+          <div className="grid-3 resp small">
+            <div className="card-elev stack" style={{ gap: 4 }}>
+              <strong>1. RPE × Durée = Charge interne</strong>
+              <span className="muted">
+                Difficulté ressentie par le joueur (1 à 10) × minutes de séance (ex.{' '}
+                <strong className="num" style={{ color: 'var(--text-primary)' }}>7 × 75 min = 525 UA</strong>
+                ) pour voir qui encaisse trop ou pas assez.
+              </span>
+            </div>
+            <div className="card-elev stack" style={{ gap: 4 }}>
+              <strong>2. Wellness (Indice de Hooper)</strong>
+              <span className="muted">
+                Check-in rapide avant séance (Sommeil, Fatigue, Stress, Courbatures, notés 1 à 7) pour repérer un joueur dans le dur avant qu’il ne se blesse.
+              </span>
+            </div>
+            <div className="card-elev stack" style={{ gap: 4 }}>
+              <strong>3. Graphique &amp; ACWR</strong>
+              <span className="muted">
+                Compare la charge de la semaine aux 4 dernières semaines : en{' '}
+                <strong style={{ color: 'var(--ok-ink)' }}>vert</strong> le joueur est prêt, en{' '}
+                <strong style={{ color: 'var(--bad-ink)' }}>rouge</strong> un pic de fatigue signale un risque de blessure à adapter sur le terrain.
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
 
       {rpeSubTab === 'donnees' && (
         <RpeCollectifOverview
@@ -1390,12 +1444,21 @@ function SessionsPanel({
 /* ---------- 3. Saisie & Suivi Wellness (Hooper 1–7) ---------- */
 
 function HooperEntryForm() {
-  const { players, wellness, teamScope } = useApp()
+  const { players, wellness, teamScope, demoCreatedPlayerId } = useApp()
   const pool = scopedPlayers(players, teamScope).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
   const poolIds = new Set(pool.map(p => p.id))
   const byId = new Map(players.map(p => [p.id, p]))
 
-  const [joueurId, setJoueurId] = useState(pool[0]?.id ?? '')
+  const [joueurId, setJoueurId] = useState(() =>
+    demoCreatedPlayerId && pool.some(p => p.id === demoCreatedPlayerId)
+      ? demoCreatedPlayerId
+      : pool[0]?.id ?? ''
+  )
+  useEffect(() => {
+    if (demoCreatedPlayerId && pool.some(p => p.id === demoCreatedPlayerId)) {
+      setJoueurId(demoCreatedPlayerId)
+    }
+  }, [demoCreatedPlayerId, players, teamScope])
   const [date, setDate] = useState(todayIso())
   const [vals, setVals] = useState({ sommeil: 2, fatigue: 2, stress: 2, courbatures: 2 })
   const [note, setNote] = useState('')
@@ -1602,15 +1665,24 @@ function SrpeEntryForm({
   prefill: ReturnType<typeof useApp>['srpePrefill']
   onConsumePrefill: () => void
 }) {
-  const { players, srpe, teamScope } = useApp()
+  const { players, srpe, teamScope, demoCreatedPlayerId } = useApp()
   const pool = scopedPlayers(players, teamScope).sort((a, b) => a.nom.localeCompare(b.nom, 'fr'))
   const poolIds = new Set(pool.map(p => p.id))
   const byId = new Map(players.map(p => [p.id, p]))
 
-  const [joueurId, setJoueurId] = useState(pool[0]?.id ?? '')
+  const [joueurId, setJoueurId] = useState(() =>
+    demoCreatedPlayerId && pool.some(p => p.id === demoCreatedPlayerId)
+      ? demoCreatedPlayerId
+      : pool[0]?.id ?? ''
+  )
+  useEffect(() => {
+    if (demoCreatedPlayerId && pool.some(p => p.id === demoCreatedPlayerId)) {
+      setJoueurId(demoCreatedPlayerId)
+    }
+  }, [demoCreatedPlayerId, players, teamScope])
   const [date, setDate] = useState(todayIso())
   const [typeSeance, setTypeSeance] = useState<TypeSeanceSrpe>('Terrain')
-  const [rpe, setRpe] = useState(6)
+  const [rpe, setRpe] = useState(7)
   const [dureeMin, setDureeMin] = useState(75)
   const [note, setNote] = useState('')
 
@@ -1639,16 +1711,16 @@ function SrpeEntryForm({
 
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <section className="card">
+      <section className="card" data-tour="rpe-saisie-zone">
         <div className="row-between">
           <div>
-            <h3 className="card-title">Saisie sRPE · Charge de Foster</h3>
+            <h3 className="card-title">Saisie RPE &amp; Durée · Charge de séance</h3>
             <div className="small muted">
-              Borg CR-10 (0–10) × durée (min) · séances terrain et matchs
+              Effort ressenti par le joueur (1–10) × durée en minutes = charge interne en Unités Arbitraires (UA)
             </div>
           </div>
-          <span className="pill ok num" style={{ fontSize: 14 }}>
-            {chargeUA} UA
+          <span className="pill ok num rpe-formula-pill" style={{ fontSize: 13.5 }}>
+            {fmtDec(rpe, rpe % 1 === 0 ? 0 : 1)} × {dureeMin} min = <strong>{chargeUA} UA</strong>
           </span>
         </div>
 
