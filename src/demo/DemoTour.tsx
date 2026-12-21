@@ -18,7 +18,7 @@ import {
   useApp,
 } from '../store';
 import { DEMO_DURATION_SECONDS, isDemoMode, type ClubDemoConfig } from './demoConfig';
-import { MascotFigure } from './DemoMascot';
+import { DemoMascot, getMascotMouthAnchor, type MascotFacing } from './DemoMascot';
 import { resumeDemo, startDemoTimer, useDemoSession } from './demoSession';
 import { findRenderedElement, onTourAction, waitForElement, type TourActionName } from './tourEvents';
 import {
@@ -36,6 +36,11 @@ const SPOTLIGHT_PAD = 8;
 const VIEWPORT_MARGIN = 12;
 const STAGE_GAP = 16;
 const SETTLE_WINDOW_MS = 650;
+const MOBILE_STACK_BREAKPOINT = 560;
+const COMPACT_DESKTOP_BREAKPOINT = 680;
+const MASCOT_TOP_OFFSET = 14;
+const MASCOT_LEFT_OFFSET = 16;
+const TAIL_CORNER_GUARD = 38;
 
 export interface DemoTourProps {
   /** Hook optionnel routé par `step.requiredAction` avant l'affichage de chaque étape. */
@@ -56,10 +61,17 @@ interface ViewportSize {
   height: number;
 }
 
+type MascotLayout = 'left' | 'right' | 'top' | 'bottom';
+
 interface StagePlacement {
   left: number;
   top: number;
-  mascotSide: 'left' | 'right';
+  mascotLayout: MascotLayout;
+}
+
+interface BoxSize {
+  width: number;
+  height: number;
 }
 
 function readViewport(): ViewportSize {
@@ -68,6 +80,12 @@ function readViewport(): ViewportSize {
     width: window.innerWidth,
     height: window.innerHeight,
   };
+}
+
+function resolveStageMascotSize(vpWidth: number): number {
+  if (vpWidth < MOBILE_STACK_BREAKPOINT) return 74;
+  if (vpWidth < COMPACT_DESKTOP_BREAKPOINT) return 80;
+  return 104;
 }
 
 function measureSpotlight(el: Element, vp: ViewportSize): SpotlightRect | null {
@@ -94,12 +112,25 @@ function isOutsideViewport(el: Element, vp: ViewportSize): boolean {
   );
 }
 
+function rectOverlapArea(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  spot: SpotlightRect,
+): number {
+  const ox = Math.max(0, Math.min(left + width, spot.right) - Math.max(left, spot.left));
+  const oy = Math.max(0, Math.min(top + height, spot.bottom) - Math.max(top, spot.top));
+  return ox * oy;
+}
+
 function computeStagePlacement(
   spot: SpotlightRect | null,
   stageW: number,
   stageH: number,
   vp: ViewportSize,
 ): StagePlacement {
+  const isStacked = vp.width < MOBILE_STACK_BREAKPOINT;
   const maxLeft = Math.max(VIEWPORT_MARGIN, vp.width - stageW - VIEWPORT_MARGIN);
   const maxTop = Math.max(VIEWPORT_MARGIN, vp.height - stageH - VIEWPORT_MARGIN);
 
@@ -110,7 +141,7 @@ function computeStagePlacement(
     return {
       left: clampLeft((vp.width - stageW) / 2),
       top: clampTop((vp.height - stageH) / 2),
-      mascotSide: 'left',
+      mascotLayout: isStacked ? 'top' : 'left',
     };
   }
 
@@ -121,10 +152,13 @@ function computeStagePlacement(
 
   const isTallSideTarget = spot.height > vp.height * 0.5 && spot.width < vp.width * 0.65;
 
-  const pickHorizontalMascotSide = (leftPos: number): 'left' | 'right' => {
-    if (vp.width < 680) return 'left';
+  const pickHorizontalSide = (leftPos: number): 'left' | 'right' => {
+    const spotCenterX = spot.left + spot.width / 2;
     const roomOnRight = vp.width - (leftPos + stageW);
     const roomOnLeft = leftPos;
+    if (spotCenterX > vp.width * 0.62 && roomOnLeft >= roomOnRight) {
+      return 'right';
+    }
     if (spot.left < 160 && roomOnRight > roomOnLeft + 80) {
       return 'right';
     }
@@ -132,26 +166,26 @@ function computeStagePlacement(
   };
 
   const tryRight = (): StagePlacement | null => {
-    if (spaceRight < stageW) return null;
+    if (isStacked || spaceRight < stageW) return null;
     const idealTop = isTallSideTarget
       ? Math.min(maxTop, Math.max(VIEWPORT_MARGIN + 44, vp.height * 0.24))
       : clampTop(spot.top + spot.height / 2 - stageH / 2);
     return {
       left: clampLeft(spot.right + STAGE_GAP),
       top: clampTop(idealTop),
-      mascotSide: 'left',
+      mascotLayout: 'left',
     };
   };
 
   const tryLeft = (): StagePlacement | null => {
-    if (spaceLeft < stageW) return null;
+    if (isStacked || spaceLeft < stageW) return null;
     const idealTop = isTallSideTarget
       ? Math.min(maxTop, Math.max(VIEWPORT_MARGIN + 44, vp.height * 0.24))
       : clampTop(spot.top + spot.height / 2 - stageH / 2);
     return {
       left: clampLeft(spot.left - stageW - STAGE_GAP),
       top: clampTop(idealTop),
-      mascotSide: 'left',
+      mascotLayout: 'right',
     };
   };
 
@@ -161,7 +195,7 @@ function computeStagePlacement(
     return {
       left,
       top: clampTop(spot.bottom + STAGE_GAP),
-      mascotSide: pickHorizontalMascotSide(left),
+      mascotLayout: isStacked ? 'top' : pickHorizontalSide(left),
     };
   };
 
@@ -171,7 +205,7 @@ function computeStagePlacement(
     return {
       left,
       top: clampTop(spot.top - stageH - STAGE_GAP),
-      mascotSide: pickHorizontalMascotSide(left),
+      mascotLayout: isStacked ? 'bottom' : pickHorizontalSide(left),
     };
   };
 
@@ -184,33 +218,145 @@ function computeStagePlacement(
     if (candidate) return candidate;
   }
 
+  // Repli contraint : choisit parmi les 4 positions bornées au viewport celle qui minimise le recouvrement du spotlight.
   const centeredLeft = clampLeft(spot.left + spot.width / 2 - stageW / 2);
-  if (spaceRight >= spaceBelow && spaceRight >= spaceAbove && vp.width >= 760) {
-    return {
-      left: clampLeft(spot.right + STAGE_GAP),
-      top: clampTop(spot.top),
-      mascotSide: 'left',
-    };
-  }
-  if (spaceLeft >= spaceBelow && spaceLeft >= spaceAbove && vp.width >= 760) {
-    return {
-      left: clampLeft(spot.left - stageW - STAGE_GAP),
-      top: clampTop(spot.top),
-      mascotSide: 'left',
-    };
-  }
-  if (spaceBelow >= spaceAbove) {
-    return {
+  const candidates: StagePlacement[] = [
+    {
       left: centeredLeft,
       top: clampTop(spot.bottom + STAGE_GAP),
-      mascotSide: pickHorizontalMascotSide(centeredLeft),
-    };
+      mascotLayout: isStacked ? 'top' : pickHorizontalSide(centeredLeft),
+    },
+    {
+      left: centeredLeft,
+      top: clampTop(spot.top - stageH - STAGE_GAP),
+      mascotLayout: isStacked ? 'bottom' : pickHorizontalSide(centeredLeft),
+    },
+  ];
+
+  if (!isStacked) {
+    candidates.push(
+      {
+        left: clampLeft(spot.right + STAGE_GAP),
+        top: clampTop(spot.top + spot.height / 2 - stageH / 2),
+        mascotLayout: 'left',
+      },
+      {
+        left: clampLeft(spot.left - stageW - STAGE_GAP),
+        top: clampTop(spot.top + spot.height / 2 - stageH / 2),
+        mascotLayout: 'right',
+      },
+    );
   }
-  return {
-    left: centeredLeft,
-    top: clampTop(spot.top - stageH - STAGE_GAP),
-    mascotSide: pickHorizontalMascotSide(centeredLeft),
-  };
+
+  let best = candidates[0];
+  let bestOverlap = rectOverlapArea(best.left, best.top, stageW, stageH, spot);
+  for (let i = 1; i < candidates.length; i += 1) {
+    const c = candidates[i];
+    const ov = rectOverlapArea(c.left, c.top, stageW, stageH, spot);
+    if (ov < bestOverlap) {
+      best = c;
+      bestOverlap = ov;
+    }
+  }
+  return best;
+}
+
+interface SpeechBubbleTailProps {
+  layout: MascotLayout;
+  offsetPx: number;
+}
+
+/**
+ * Queue de bulle de BD organique (courbes de Bézier SVG) en bordure continue
+ * (même fond --surface-elevated et même contour que la bulle, zéro glow),
+ * pointant directement vers la gueule de la mascotte.
+ */
+function SpeechBubbleTail({ layout, offsetPx }: SpeechBubbleTailProps): ReactElement {
+  if (layout === 'left') {
+    return (
+      <svg
+        className="demo-tour-tail demo-tour-tail-left"
+        style={{ top: offsetPx - 15 }}
+        width={22}
+        height={30}
+        viewBox="0 0 22 30"
+        aria-hidden="true"
+      >
+        <path
+          className="demo-tour-tail-fill"
+          d="M 22 3 C 15 5.5, 8 10, 1.5 15 C 9.5 15.8, 16 19.5, 22 26.5 Z"
+        />
+        <path
+          className="demo-tour-tail-stroke"
+          d="M 21 3.3 C 14.8 5.7, 8 10.1, 1.5 15 C 9.5 15.8, 15.8 19.4, 21 25.8"
+        />
+      </svg>
+    );
+  }
+
+  if (layout === 'right') {
+    return (
+      <svg
+        className="demo-tour-tail demo-tour-tail-right"
+        style={{ top: offsetPx - 15 }}
+        width={22}
+        height={30}
+        viewBox="0 0 22 30"
+        aria-hidden="true"
+      >
+        <path
+          className="demo-tour-tail-fill"
+          d="M 0 3 C 7 5.5, 14 10, 20.5 15 C 12.5 15.8, 6 19.5, 0 26.5 Z"
+        />
+        <path
+          className="demo-tour-tail-stroke"
+          d="M 1 3.3 C 7.2 5.7, 14 10.1, 20.5 15 C 12.5 15.8, 6.2 19.4, 1 25.8"
+        />
+      </svg>
+    );
+  }
+
+  if (layout === 'top') {
+    return (
+      <svg
+        className="demo-tour-tail demo-tour-tail-top"
+        style={{ left: offsetPx - 15 }}
+        width={30}
+        height={22}
+        viewBox="0 0 30 22"
+        aria-hidden="true"
+      >
+        <path
+          className="demo-tour-tail-fill"
+          d="M 4 22 C 6.5 15, 10.5 8, 15 1.5 C 16.2 9.5, 20 16, 27 22 Z"
+        />
+        <path
+          className="demo-tour-tail-stroke"
+          d="M 4.4 21 C 6.7 14.8, 10.6 8, 15 1.5 C 16.2 9.5, 19.9 15.8, 26.4 21"
+        />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      className="demo-tour-tail demo-tour-tail-bottom"
+      style={{ left: offsetPx - 15 }}
+      width={30}
+      height={22}
+      viewBox="0 0 30 22"
+      aria-hidden="true"
+    >
+      <path
+        className="demo-tour-tail-fill"
+        d="M 4 0 C 6.5 7, 10.5 14, 15 20.5 C 16.2 12.5, 20 6, 27 0 Z"
+      />
+      <path
+        className="demo-tour-tail-stroke"
+        d="M 4.4 1 C 6.7 7.2, 10.6 14, 15 20.5 C 16.2 12.5, 19.9 6.2, 26.4 1"
+      />
+    </svg>
+  );
 }
 
 function swallowClick(e: MouseEvent<HTMLDivElement>): void {
@@ -234,16 +380,18 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
   const [targetEl, setTargetEl] = useState<Element | null>(null);
   const [spot, setSpot] = useState<SpotlightRect | null>(null);
   const [vp, setVp] = useState<ViewportSize>(() => readViewport());
-  const [placement, setPlacement] = useState<StagePlacement>({
+  const [placement, setPlacement] = useState<StagePlacement>(() => ({
     left: VIEWPORT_MARGIN,
     top: VIEWPORT_MARGIN,
-    mascotSide: 'left',
-  });
+    mascotLayout: readViewport().width < MOBILE_STACK_BREAKPOINT ? 'top' : 'left',
+  }));
+  const [bubbleSize, setBubbleSize] = useState<BoxSize>({ width: 360, height: 220 });
   const [targetMissing, setTargetMissing] = useState<boolean>(false);
   const [inputCompleted, setInputCompleted] = useState<boolean>(false);
   const [confirmExit, setConfirmExit] = useState<boolean>(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const bubbleWrapRef = useRef<HTMLDivElement | null>(null);
   const onStepEnterRef = useRef(onStepEnter);
   onStepEnterRef.current = onStepEnter;
 
@@ -449,17 +597,36 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     };
   }, [isConclusion, stepSelector, stepInteractionMode, targetEl]);
 
-  // Repositionnement intelligent de l'ensemble (Mascotte + Carte) dans le viewport.
+  // Repositionnement intelligent de l'ensemble composite (Mascotte + Queue + Bulle) dans le viewport.
   useLayoutEffect(() => {
     if (isConclusion || stepInteractionMode === 'modal') return undefined;
     const node = stageRef.current;
+    const bubbleNode = bubbleWrapRef.current;
 
     const reposition = (): void => {
       const rect = node ? node.getBoundingClientRect() : null;
       const sw =
-        rect && rect.width > 0 ? rect.width : Math.min(480, vp.width - VIEWPORT_MARGIN * 2);
+        rect && rect.width > 0 ? rect.width : Math.min(488, vp.width - VIEWPORT_MARGIN * 2);
       const sh = rect && rect.height > 0 ? rect.height : 240;
-      setPlacement(computeStagePlacement(spot, sw, sh, vp));
+      const next = computeStagePlacement(spot, sw, sh, vp);
+      setPlacement((prev) =>
+        Math.abs(prev.left - next.left) < 0.5 &&
+        Math.abs(prev.top - next.top) < 0.5 &&
+        prev.mascotLayout === next.mascotLayout
+          ? prev
+          : next,
+      );
+
+      if (bubbleNode) {
+        const br = bubbleNode.getBoundingClientRect();
+        if (br.width > 0 && br.height > 0) {
+          const bw = Math.round(br.width);
+          const bh = Math.round(br.height);
+          setBubbleSize((prev) =>
+            prev.width === bw && prev.height === bh ? prev : { width: bw, height: bh },
+          );
+        }
+      }
     };
 
     reposition();
@@ -467,6 +634,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
     if (!node || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(reposition);
     ro.observe(node);
+    if (bubbleNode) ro.observe(bubbleNode);
     return () => ro.disconnect();
   }, [isConclusion, stepInteractionMode, spot, vp, stepIndex, targetMissing, inputCompleted, confirmExit]);
 
@@ -484,6 +652,13 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
   /* ===================== ÉCRAN FINAL (CONCLUSION) ===================== */
   if (isConclusion) {
     const conclusionCopy = getConclusionCopy(club.slug, demoCreatedPlayerName);
+    const isNarrowModal = vp.width < COMPACT_DESKTOP_BREAKPOINT;
+    const modalMascotSize = isNarrowModal ? 84 : 108;
+    const modalAnchor = getMascotMouthAnchor(conclusionCopy.pose, 'right');
+    const modalTailLayout: MascotLayout = isNarrowModal ? 'top' : 'left';
+    const modalTailOffset = isNarrowModal
+      ? Math.max(36, Math.round(14 + modalMascotSize * modalAnchor.xRatio))
+      : Math.max(38, Math.round(8 + modalMascotSize * modalAnchor.yRatio + modalAnchor.offsetY));
 
     return (
       <div
@@ -493,36 +668,46 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
         aria-labelledby="demo-tour-modal-title"
       >
         <div className="demo-tour-modal-card">
-          <div className="demo-tour-modal-hero">
-            <MascotFigure club={club} variant="modal" height={206} />
-          </div>
-
-          <div className="demo-tour-modal-body">
-            <div className="demo-tour-modal-kicker">
-              <span className="eyebrow">
-                {club.clubName} · {club.mascotName}
-              </span>
-              <span className="num demo-tour-progress">
-                {steps.length} / {steps.length}
-              </span>
+          <div className="demo-tour-modal-dialogue">
+            <div className="demo-tour-modal-mascot" aria-hidden="true">
+              <DemoMascot
+                club={club}
+                pose={conclusionCopy.pose}
+                variant="stage"
+                facing="right"
+                size={modalMascotSize}
+              />
             </div>
 
-            <h2 className="page-title demo-tour-modal-title" id="demo-tour-modal-title">
-              {conclusionCopy.title}
-            </h2>
+            <div className="demo-tour-modal-speech">
+              <SpeechBubbleTail layout={modalTailLayout} offsetPx={modalTailOffset} />
+              <div className="demo-tour-modal-kicker">
+                <span className="eyebrow">
+                  {club.clubName} · {club.mascotName}
+                </span>
+                <span className="num demo-tour-progress">
+                  {steps.length} / {steps.length}
+                </span>
+              </div>
 
-            <p className="demo-tour-modal-desc">{conclusionCopy.description}</p>
+              <h2 className="page-title demo-tour-modal-title" id="demo-tour-modal-title">
+                {conclusionCopy.title}
+              </h2>
 
-            <ul className="demo-tour-chapter-chips" aria-label="Chapitres de la visite">
-              {TOUR_CHAPTERS.map((ch) => (
-                <li key={ch.id} className="demo-tour-chapter-chip done">
-                  <span className="demo-tour-chapter-num num">{ch.order}</span>
-                  <span>{ch.shortLabel}</span>
-                </li>
-              ))}
-            </ul>
+              <p className="demo-tour-modal-desc">{conclusionCopy.description}</p>
+            </div>
+          </div>
 
-            <div className="demo-tour-modal-actions">
+          <ul className="demo-tour-chapter-chips" aria-label="Chapitres de la visite">
+            {TOUR_CHAPTERS.map((ch) => (
+              <li key={ch.id} className="demo-tour-chapter-chip done">
+                <span className="demo-tour-chapter-num num">{ch.order}</span>
+                <span>{ch.shortLabel}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="demo-tour-modal-actions">
               <button
                 type="button"
                 className="btn primary"
@@ -539,7 +724,6 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
               >
                 Revenir à l’étape précédente
               </button>
-            </div>
           </div>
         </div>
       </div>
@@ -550,7 +734,25 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
 
   const chapterMeta = getChapterMeta(currentStep.chapter);
 
-  /* ===================== ÉTAPES GUIDÉES AVEC SPOTLIGHT + MASCOTTE ===================== */
+  /* ===================== ÉTAPES GUIDÉES AVEC SPOTLIGHT + MASCOTTE + BULLE ===================== */
+  const mascotSize = resolveStageMascotSize(vp.width);
+  const mascotFacing: MascotFacing = placement.mascotLayout === 'right' ? 'left' : 'right';
+  const mouthAnchor = getMascotMouthAnchor(currentStep.pose, mascotFacing);
+  const isHorizontalLayout =
+    placement.mascotLayout === 'left' || placement.mascotLayout === 'right';
+
+  const rawTailOffset = isHorizontalLayout
+    ? MASCOT_TOP_OFFSET + mascotSize * mouthAnchor.yRatio + mouthAnchor.offsetY
+    : MASCOT_LEFT_OFFSET + mascotSize * mouthAnchor.xRatio;
+  const maxTailOffset = Math.max(
+    TAIL_CORNER_GUARD,
+    (isHorizontalLayout ? bubbleSize.height : bubbleSize.width) - TAIL_CORNER_GUARD,
+  );
+  const tailOffsetPx = Math.max(
+    TAIL_CORNER_GUARD,
+    Math.min(maxTailOffset, Math.round(rawTailOffset)),
+  );
+
   const stageStyle: CSSProperties = {
     left: placement.left,
     top: placement.top,
@@ -626,76 +828,81 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
 
       <div
         ref={stageRef}
-        key={currentStep.id}
-        className={`demo-tour-stage mascot-on-${placement.mascotSide}`}
+        className={`demo-tour-stage mascot-layout-${placement.mascotLayout}`}
         style={stageStyle}
         role="dialog"
         aria-live="polite"
         aria-labelledby="demo-tour-step-title"
       >
         <div className="demo-tour-mascot-slot" aria-hidden="true">
-          <MascotFigure
+          <DemoMascot
             club={club}
-            variant="companion"
-            side={placement.mascotSide}
-            height={146}
+            pose={currentStep.pose}
+            variant="stage"
+            facing={mascotFacing}
+            size={mascotSize}
           />
         </div>
 
-        <div className="demo-tour-bubble">
-          <div className="demo-tour-topbar">
-            <span className="eyebrow demo-tour-chapter-label">{chapterMeta.label}</span>
-            <div className="demo-tour-topbar-right">
-              <span className="num demo-tour-progress">
-                Étape {stepIndex + 1} / {steps.length}
-              </span>
-              <button
-                type="button"
-                className="demo-tour-close-btn"
-                onClick={() => setConfirmExit((v) => !v)}
-                aria-label="Quitter le tutoriel"
-                title="Quitter le tutoriel"
+        <div className="demo-tour-speech-col">
+          <div ref={bubbleWrapRef} key={currentStep.id} className="demo-tour-bubble-wrap">
+            <SpeechBubbleTail layout={placement.mascotLayout} offsetPx={tailOffsetPx} />
+            <div className="demo-tour-bubble">
+              <div className="demo-tour-topbar">
+                <span className="eyebrow demo-tour-chapter-label">{chapterMeta.label}</span>
+                <div className="demo-tour-topbar-right">
+                  <span className="num demo-tour-progress">
+                    Étape {stepIndex + 1} / {steps.length}
+                  </span>
+                  <button
+                    type="button"
+                    className="demo-tour-close-btn"
+                    onClick={() => setConfirmExit((v) => !v)}
+                    aria-label="Quitter le tutoriel"
+                    title="Quitter le tutoriel"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+
+              {/* Barre de progression par chapitres */}
+              <div
+                className="demo-tour-chapters-bar"
+                role="progressbar"
+                aria-valuemin={1}
+                aria-valuemax={steps.length}
+                aria-valuenow={stepIndex + 1}
+                aria-label={`Progression du tutoriel : étape ${stepIndex + 1} sur ${steps.length}`}
               >
-                ×
-              </button>
+                {TOUR_CHAPTERS.map((ch, idx) => {
+                  const stateClass =
+                    idx < chapterIndex ? 'done' : idx === chapterIndex ? 'active' : '';
+                  return (
+                    <span
+                      key={ch.id}
+                      className={`demo-tour-chapter-seg ${stateClass}`.trim()}
+                      title={ch.label}
+                    />
+                  );
+                })}
+              </div>
+
+              <h2 className="demo-tour-title" id="demo-tour-step-title">
+                {currentStep.title}
+              </h2>
+
+              <p className="demo-tour-message">{currentStep.description}</p>
+
+              {hintText ? (
+                <p
+                  className={`demo-tour-hint${isInputStep && inputCompleted ? ' is-done' : ''}`}
+                >
+                  {hintText}
+                </p>
+              ) : null}
             </div>
           </div>
-
-          {/* Barre de progression par chapitres */}
-          <div
-            className="demo-tour-chapters-bar"
-            role="progressbar"
-            aria-valuemin={1}
-            aria-valuemax={steps.length}
-            aria-valuenow={stepIndex + 1}
-            aria-label={`Progression du tutoriel : étape ${stepIndex + 1} sur ${steps.length}`}
-          >
-            {TOUR_CHAPTERS.map((ch, idx) => {
-              const stateClass =
-                idx < chapterIndex ? 'done' : idx === chapterIndex ? 'active' : '';
-              return (
-                <span
-                  key={ch.id}
-                  className={`demo-tour-chapter-seg ${stateClass}`.trim()}
-                  title={ch.label}
-                />
-              );
-            })}
-          </div>
-
-          <h2 className="demo-tour-title" id="demo-tour-step-title">
-            {currentStep.title}
-          </h2>
-
-          <p className="demo-tour-message">{currentStep.description}</p>
-
-          {hintText ? (
-            <p
-              className={`demo-tour-hint${isInputStep && inputCompleted ? ' is-done' : ''}`}
-            >
-              {hintText}
-            </p>
-          ) : null}
 
           {confirmExit ? (
             <div className="demo-tour-exit-confirm">
@@ -718,7 +925,7 @@ function DemoTourActive({ club, hasStartedTimer, onStepEnter }: DemoTourActivePr
               </div>
             </div>
           ) : (
-            <div className="demo-tour-footer">
+            <div className="demo-tour-controls">
               <div className="demo-tour-footer-left">
                 {canPrev ? (
                   <button

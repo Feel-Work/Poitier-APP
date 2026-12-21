@@ -24,7 +24,9 @@ export function DemoGate(): ReactElement | null {
   return (
     <div className="demo-overlay demo-gate" role="dialog" aria-modal="true" aria-labelledby="demo-gate-title">
       <form className="card demo-panel" onSubmit={onSubmit} noValidate>
-        {mascotClub ? <DemoMascot club={mascotClub} size={64} /> : null}
+        {mascotClub ? (
+          <DemoMascot club={mascotClub} pose="welcome" variant="avatar" size={84} />
+        ) : null}
         <div className="eyebrow">Démo privée</div>
         <h1 className="page-title" id="demo-gate-title">
           Accès à la démo

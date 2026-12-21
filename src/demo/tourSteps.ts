@@ -12,3 +12,4 @@ export {
   type TourInteractionMode,
   type TutorialStep,
 } from './tutorialSteps';
+export type { MascotPose } from './DemoMascot';

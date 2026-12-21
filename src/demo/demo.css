@@ -33,7 +33,7 @@
   box-shadow: none;
 }
 
-.demo-panel .mascot-figure {
+.demo-panel .demo-mascot {
   align-self: center;
   margin-bottom: 4px;
 }
@@ -91,66 +91,94 @@
   color: var(--bad);
 }
 
-/* Illustration mascotte plein pied (fond transparent, object-contain, ombre au sol mate) */
-.mascot-figure {
+/* Mascotte multi-poses (avatar compact encadré ou silhouette détourée stage) */
+.demo-mascot {
   position: relative;
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
+  width: var(--mascot-size, 80px);
+  height: var(--mascot-size, 80px);
   margin: 0;
   flex: none;
   pointer-events: none;
   user-select: none;
-  animation: mascotEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  box-sizing: border-box;
 }
 
-.mascot-figure-img {
-  height: var(--mascot-h, 146px);
-  width: auto;
-  max-width: 100%;
-  object-fit: contain;
+.demo-mascot-avatar {
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 4px;
+}
+
+.demo-mascot-stage {
+  background: transparent;
+  border: none;
+  overflow: visible;
+}
+
+.demo-mascot-facing {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  transform: none;
+}
+
+.demo-mascot-facing.is-flipped {
+  transform: scaleX(-1);
+}
+
+.demo-mascot-attitude {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  transform: translateY(var(--mascot-offset-y, 0px)) rotate(var(--mascot-rot, 0deg))
+    scale(var(--mascot-scale, 1));
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: mascotPosePop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.demo-mascot-canvas,
+.demo-mascot-img {
   display: block;
-  position: relative;
-  z-index: 1;
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.38));
+  object-fit: contain;
 }
 
-.mascot-ground-shadow {
-  width: 66%;
-  height: 10px;
-  margin-top: -6px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.34);
-  filter: blur(3px);
-  z-index: 0;
+.demo-mascot-stage .demo-mascot-canvas,
+.demo-mascot-stage .demo-mascot-img {
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.28));
 }
 
-.mascot-figure-fallback {
-  width: calc(var(--mascot-h, 120px) * 0.72);
-  height: calc(var(--mascot-h, 120px) * 0.72);
+.demo-mascot-fallback {
   border-radius: var(--r-lg);
   border: 1px solid var(--border);
   background: var(--surface-elevated);
-  justify-content: center;
 }
 
-.mascot-fallback-badge {
+.demo-mascot-fallback-badge {
   font-family: var(--font-brand);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--text-primary);
 }
 
-@keyframes mascotEnter {
+@keyframes mascotPosePop {
   from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.97);
+    opacity: 0.72;
+    transform: translateY(calc(var(--mascot-offset-y, 0px) + 6px))
+      rotate(var(--mascot-rot, 0deg)) scale(calc(var(--mascot-scale, 1) * 0.94));
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(var(--mascot-offset-y, 0px)) rotate(var(--mascot-rot, 0deg))
+      scale(var(--mascot-scale, 1));
   }
 }
 
@@ -193,8 +221,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot-figure {
+  .demo-mascot-attitude {
     animation: none;
+    transition: none;
   }
 }
 

@@ -1,5 +1,6 @@
 import type { DemoPlayerPrefill } from '../store';
 import type { TabId } from '../types';
+import type { MascotPose } from './DemoMascot';
 import type { TourActionName } from './tourEvents';
 
 export type TourInteractionMode = 'modal' | 'info' | 'click' | 'input';
@@ -23,6 +24,7 @@ export const TOUR_CHAPTERS: readonly TourChapter[] = [
 export interface TutorialStep {
   id: string;
   chapter: TourChapterId;
+  pose: MascotPose;
   title: string;
   description: string;
   actionHint?: string;
@@ -34,6 +36,7 @@ export interface TutorialStep {
 }
 
 export interface TourConclusionCopy {
+  pose: MascotPose;
   title: string;
   description: string;
 }
@@ -80,6 +83,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'create-player',
       chapter: 'recrue',
+      pose: 'recruit',
       interactionMode: 'click',
       route: 'squad',
       targetSelector: '[data-tour="squad-create-player"]',
@@ -93,6 +97,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'dispo-filter',
       chapter: 'recrue',
+      pose: 'guide',
       interactionMode: 'click',
       route: 'dashboard',
       targetSelector: '[data-tour="dispo-counter"]',
@@ -106,6 +111,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'squad-open-player',
       chapter: 'fiche',
+      pose: 'focus',
       interactionMode: 'click',
       route: 'squad',
       targetSelector: '[data-tour="squad-player-row"]',
@@ -121,6 +127,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'player-medical-tab',
       chapter: 'fiche',
+      pose: 'medical',
       interactionMode: 'click',
       route: 'squad',
       targetSelector: '[data-tour="player-sheet-medical-tab"]',
@@ -134,6 +141,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'rpe-wellness-entry',
       chapter: 'charge',
+      pose: 'effort',
       interactionMode: 'click',
       route: 'rpe',
       targetSelector: '[data-tour="rpe-wellness-form"]',
@@ -147,6 +155,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'rpe-wellness-analysis',
       chapter: 'charge',
+      pose: 'analyze',
       interactionMode: 'click',
       route: 'rpe',
       targetSelector: '[data-tour="rpe-wellness-analysis"]',
@@ -160,6 +169,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'tests-compare',
       chapter: 'tests',
+      pose: 'guide',
       interactionMode: 'click',
       route: 'tests',
       targetSelector: '[data-tour="tests-compare-seg"]',
@@ -173,6 +183,7 @@ function buildSteps(clubSlug?: string, createdPlayerName?: string | null): reado
     {
       id: 'tests-export',
       chapter: 'tests',
+      pose: 'export',
       interactionMode: 'click',
       route: 'tests',
       targetSelector: '[data-tour="export-action"]',
@@ -204,6 +215,7 @@ export function getConclusionCopy(
   const cleanName = createdPlayerName?.trim() || null;
   const clubLabel = clubSlug === 'amiens-sc' ? 'du club' : 'du Stade Poitevin Rugby';
   return {
+    pose: 'celebrate',
     title: 'Parcours terminé — à toi de jouer',
     description: cleanName
       ? `Bravo ! Profite maintenant de tes 15 minutes de démo libre pour explorer toute l’application avec l’effectif complet ${clubLabel} déjà chargé, ainsi que ${cleanName} ajouté en mémoire.`

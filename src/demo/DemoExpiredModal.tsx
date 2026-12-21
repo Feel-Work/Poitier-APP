@@ -19,7 +19,7 @@ export function DemoExpiredModal(): ReactElement | null {
   return (
     <div className="demo-overlay demo-expired" role="dialog" aria-modal="true" aria-labelledby="demo-expired-title">
       <div className="card demo-panel">
-        <DemoMascot club={club} size={64} />
+        <DemoMascot club={club} pose="celebrate" variant="avatar" size={84} />
         <div className="eyebrow">{club.clubName}</div>
         <h2 className="page-title" id="demo-expired-title">
           00:00 — Fin de l’essai
