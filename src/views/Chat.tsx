@@ -74,7 +74,7 @@ export default function Chat() {
 
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <div className="stack" style={{ gap: 18 }} data-tour="chat-overview">
+      <div className="stack" style={{ gap: 18 }} data-tour="chat-overview" data-tour-id="chat-overview">
       <div className="page-header">
         <div>
           <p className="eyebrow">Messagerie staff &amp; joueurs · Saison 2026-2027</p>
@@ -88,7 +88,13 @@ export default function Chat() {
             <Icon name="message" size={14} />
             Message direct
           </button>
-          <button type="button" className="btn sm primary" onClick={() => setNewModal('group')}>
+          <button
+            type="button"
+            className="btn sm primary"
+            data-tour="chat-new-group-btn"
+            data-tour-id="chat-new-group-btn"
+            onClick={() => setNewModal('group')}
+          >
             <Icon name="plus" size={14} />
             Nouveau groupe
           </button>

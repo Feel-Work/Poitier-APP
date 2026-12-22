@@ -8,6 +8,7 @@ import { calcAge, nf, TEAM_SHORT } from '../constants'
 import { isDemoMode } from '../demo/demoConfig'
 import { useDemoSession } from '../demo/demoSession'
 import { emitTourAction } from '../demo/tourEvents'
+import { getDemoRecruitPrefill } from '../demo/tourSteps'
 import { computePlayerLoad, effectiveStatusOf } from '../lib/calc'
 import { exportSquadCsv } from '../lib/csvOvale'
 import { isCaptainRole, passerelleOtherTeamsLabel } from '../lib/format'
@@ -118,7 +119,20 @@ export default function Squad() {
             <Icon name="upload" size={15} />
             Import CSV Oval-e
           </button>
-          <button type="button" className="btn sm primary" onClick={() => setSquadAddModal('manual')}>
+          <button
+            type="button"
+            className="btn sm primary"
+            data-tour="squad-add-player-btn"
+            data-tour-id="squad-add-player-btn"
+            onClick={() => {
+              if (isTourActive) {
+                setSquadAddModal('manual', getDemoRecruitPrefill(demoSession.club?.slug))
+                emitTourAction('squad_add_player_clicked')
+              } else {
+                setSquadAddModal('manual')
+              }
+            }}
+          >
             <Icon name="plus" size={15} />
             Ajouter un joueur
           </button>

@@ -1,11 +1,12 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
-  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
 } from 'react';
 import {
@@ -26,14 +27,24 @@ import {
 } from '../store';
 import type { TabId } from '../types';
 import { DEMO_DURATION_SECONDS, isDemoMode, type ClubDemoConfig } from './demoConfig';
-import { DemoMascot } from './DemoMascot';
+import { DemoMascot, preloadMascotPoses } from './DemoMascot';
 import { resumeDemo, startDemoTimer, useDemoSession } from './demoSession';
 import {
+  planGuidedScroll,
+  runGuidedScroll,
+  type GuidedScrollHandle,
+  type ScrollDirection,
+} from './guidedScroll';
+import {
   emitCloseOverlays,
+  findPrimaryRenderedElement,
   findRenderedElement,
   onTourAction,
   waitForElement,
 } from './tourEvents';
+import { TourPointerArrow } from './TourPointerArrow';
+import { TourScrollIndicator } from './TourScrollIndicator';
+import { TourSpotlightSvg } from './TourSpotlightSvg';
 import {
   getChapterMeta,
   getConclusionCopy,
@@ -42,16 +53,18 @@ import {
   TOUR_CHAPTERS,
   type TutorialStep,
 } from './tutorialSteps';
+import {
+  useSpotlightTracker,
+  type SpotlightGeometry,
+  type ViewportSize,
+} from './useSpotlightTracker';
 import './demo.css';
 import './demo-tour.css';
 
 const WAIT_TIMEOUT_MS = 3_500;
-const SPOTLIGHT_PAD = 8;
-const NAV_SPOTLIGHT_PAD = 4;
-const SETTLE_WINDOW_MS = 450;
 const FOCUS_PULSE_CLASS = 'demo-tour-action-pulse';
 const DESKTOP_SIDEBAR_BREAKPOINT = 960;
-const MIN_SIDEBAR_AVAIL_FOR_NAV_STEP = 355;
+const VIEWPORT_CLAMP_MARGIN = 12;
 const LOCKED_INTERACTIVE_SELECTOR =
   'button, a, [role="button"], .tap, .li, .pcard, .dispo-tile';
 
@@ -60,25 +73,12 @@ export interface DemoTourProps {
   onStepEnter?: ((stepId: string) => void | Promise<void>) | undefined;
 }
 
-interface SpotlightRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-  width: number;
-  height: number;
+interface StagePos {
+  x: number;
+  y: number;
 }
 
-interface ActiveSpotState {
-  stepId: string;
-  rect: SpotlightRect;
-  /** Zone exposée dans le voile sombre (identique à `rect`, sauf sur les étapes `nav` desktop où toute la `.sidebar-nav` reste visible). */
-  holeRect: SpotlightRect;
-  isSheet: boolean;
-  instant: boolean;
-}
-
-interface ViewportSize {
+interface StageSize {
   width: number;
   height: number;
 }
@@ -91,20 +91,9 @@ interface LockedTipState {
   pulseKey: number;
 }
 
-function readViewport(): ViewportSize {
-  if (typeof window === 'undefined') return { width: 1280, height: 800 };
-  return {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  };
-}
-
-function readSidebarNavBottom(): number {
-  if (typeof document === 'undefined') return 308;
-  const nav = document.querySelector('.sidebar-nav');
-  if (!nav) return 308;
-  const rect = nav.getBoundingClientRect();
-  return rect.height > 0 ? Math.ceil(rect.bottom) : 308;
+interface ScrollIndicatorState {
+  visible: boolean;
+  direction: ScrollDirection;
 }
 
 function nextAnimationFrame(): Promise<void> {
@@ -114,61 +103,141 @@ function nextAnimationFrame(): Promise<void> {
   });
 }
 
-function findOpenSheetPanel(): Element | null {
-  if (typeof document === 'undefined') return null;
-  const panels = document.querySelectorAll('.sheet-backdrop .sheet-panel');
-  for (let i = panels.length - 1; i >= 0; i -= 1) {
-    const panel = panels[i];
-    if (!panel) continue;
-    const rect = panel.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      return panel;
-    }
-  }
-  return null;
+function clampStagePos(pos: StagePos, size: StageSize, vp: ViewportSize): StagePos {
+  const maxX = Math.max(VIEWPORT_CLAMP_MARGIN, vp.width - size.width - VIEWPORT_CLAMP_MARGIN);
+  const maxY = Math.max(VIEWPORT_CLAMP_MARGIN, vp.height - size.height - VIEWPORT_CLAMP_MARGIN);
+  return {
+    x: Math.round(Math.max(VIEWPORT_CLAMP_MARGIN, Math.min(maxX, pos.x))),
+    y: Math.round(Math.max(VIEWPORT_CLAMP_MARGIN, Math.min(maxY, pos.y))),
+  };
 }
 
-function measureSpotlight(
-  el: Element,
-  vp: ViewportSize,
-  pad = SPOTLIGHT_PAD,
-  edge = 4,
-): SpotlightRect | null {
-  const rect = el.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return null;
-  const left = Math.max(edge, rect.left - pad);
-  const top = Math.max(edge, rect.top - pad);
-  const right = Math.min(vp.width - edge, rect.right + pad);
-  const bottom = Math.min(vp.height - edge, rect.bottom + pad);
-  const width = Math.max(0, right - left);
-  const height = Math.max(0, bottom - top);
-  if (width <= 0 || height <= 0) return null;
-  return { left, top, right, bottom, width, height };
+function rectOverlapArea(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+): number {
+  const ox = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x));
+  const oy = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
+  return ox * oy;
 }
 
-function measureNavHole(
-  targetRect: SpotlightRect,
+function readSidebarWidth(vp: ViewportSize): number {
+  if (vp.width < DESKTOP_SIDEBAR_BREAKPOINT || typeof document === 'undefined') return 0;
+  const side = document.querySelector('.sidebar');
+  if (!side) return 292;
+  const r = side.getBoundingClientRect();
+  return r.width > 0 ? Math.ceil(r.width) : 292;
+}
+
+/**
+ * Calcule le meilleur emplacement initial anti-collision pour le bloc [Grand'Goule + Bulle]
+ * afin de ne jamais recouvrir la sidebar pendant une étape nav, ni le centre de la cible/flèche,
+ * ni un tiroir latéral ouvert (`.sheet-panel`).
+ */
+function computeAutoStagePos(
+  size: StageSize,
   vp: ViewportSize,
-): SpotlightRect {
-  if (vp.width >= DESKTOP_SIDEBAR_BREAKPOINT) {
-    const navEl = document.querySelector('.sidebar-nav');
-    if (navEl) {
-      const navRect = measureSpotlight(navEl, vp, 6, 4);
-      if (navRect) return navRect;
+  spotRect: SpotlightGeometry | null,
+  pointerRect: SpotlightGeometry | null,
+  isNavStep: boolean,
+  hasOpenSheet: boolean,
+): StagePos {
+  const pad = 22;
+  const sw = size.width;
+  const sh = size.height;
+
+  // Mobile / petit écran : bas centré (ou haut si la cible est dans le tiers inférieur)
+  if (vp.width < DESKTOP_SIDEBAR_BREAKPOINT) {
+    const centeredX = (vp.width - sw) / 2;
+    const targetInBottom =
+      spotRect !== null && spotRect.y + spotRect.height > vp.height - sh - 24;
+    const rawY = targetInBottom ? 16 : vp.height - sh - 14;
+    return clampStagePos({ x: centeredX, y: rawY }, size, vp);
+  }
+
+  const sidebarW = readSidebarWidth(vp);
+
+  // Si un tiroir latéral droit (.sheet-panel) est ouvert : ancrage propre juste à gauche du tiroir
+  if (hasOpenSheet && spotRect && spotRect.x >= sw + 32) {
+    const besideSheetX = spotRect.x - sw - 26;
+    const besideSheetY = Math.max(pad, Math.min(vp.height - sh - pad, vp.height - sh - 28));
+    return clampStagePos({ x: besideSheetX, y: besideSheetY }, size, vp);
+  }
+
+  const candidates: { pos: StagePos; bias: number }[] = [
+    // Bas-droite : zone la plus dégagée pour les onglets sidebar et en-têtes
+    { pos: { x: vp.width - sw - pad, y: vp.height - sh - pad }, bias: 0 },
+    // Haut-droite : idéal si la cible occupe la moitié inférieure (ex. Heatmap / Tableau)
+    { pos: { x: vp.width - sw - pad, y: pad }, bias: 8 },
+    // Juste à droite de la sidebar, aligné en bas : idéal si bouton cible à droite en haut
+    { pos: { x: sidebarW + 24, y: vp.height - sh - pad }, bias: 14 },
+    // Juste à droite de la sidebar, aligné en haut
+    { pos: { x: sidebarW + 24, y: pad }, bias: 22 },
+    // Coin bas-gauche (hors étapes nav)
+    { pos: { x: pad, y: vp.height - sh - pad }, bias: isNavStep ? 400 : 28 },
+    // Milieu-droite
+    { pos: { x: vp.width - sw - pad, y: Math.round((vp.height - sh) / 2) }, bias: 16 },
+  ];
+
+  // Si une cible étroite est à droite, ajoute un candidat juste à gauche d'elle
+  if (spotRect && spotRect.x > sw + 44) {
+    candidates.push({
+      pos: {
+        x: spotRect.x - sw - 54,
+        y: Math.max(pad, Math.min(vp.height - sh - pad, spotRect.y - 40)),
+      },
+      bias: 12,
+    });
+  }
+
+  const avoidBoxes: { rect: { x: number; y: number; width: number; height: number }; weight: number }[] = [];
+
+  if (spotRect) {
+    avoidBoxes.push({
+      rect: {
+        x: spotRect.x - 10,
+        y: spotRect.y - 10,
+        width: spotRect.width + 20,
+        height: spotRect.height + 20,
+      },
+      weight: 1.0,
+    });
+  }
+  if (pointerRect) {
+    avoidBoxes.push({
+      rect: {
+        x: pointerRect.x - 62,
+        y: pointerRect.y - 44,
+        width: pointerRect.width + 124,
+        height: pointerRect.height + 88,
+      },
+      weight: 3.5,
+    });
+  }
+  if (isNavStep && sidebarW > 0) {
+    avoidBoxes.push({
+      rect: { x: 0, y: 0, width: sidebarW + 64, height: vp.height },
+      weight: 5.0,
+    });
+  }
+
+  let bestPos = clampStagePos(candidates[0].pos, size, vp);
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const cand of candidates) {
+    const clamped = clampStagePos(cand.pos, size, vp);
+    const box = { x: clamped.x, y: clamped.y, width: sw, height: sh };
+    let score = cand.bias * 1000;
+    for (const avoid of avoidBoxes) {
+      score += rectOverlapArea(box, avoid.rect) * avoid.weight;
     }
-  } else {
-    const qcList = document.querySelector('.qc-menu-list');
-    if (qcList) {
-      const qcRect = measureSpotlight(qcList, vp, 8, 4);
-      if (qcRect) return qcRect;
-    }
-    const bottomNav = document.querySelector('.bottom-nav');
-    if (bottomNav) {
-      const bnRect = measureSpotlight(bottomNav, vp, 0, 0);
-      if (bnRect) return bnRect;
+    if (score < bestScore) {
+      bestScore = score;
+      bestPos = clamped;
     }
   }
-  return targetRect;
+
+  return bestPos;
 }
 
 function findLockedControl(target: Element | null): HTMLElement | null {
@@ -203,9 +272,36 @@ function computeTipPosition(
   };
 }
 
-function swallowClick(e: MouseEvent<HTMLDivElement>): void {
-  e.preventDefault();
-  e.stopPropagation();
+function GripIcon(): ReactElement {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <circle cx="5.5" cy="3.5" r="1.35" />
+      <circle cx="10.5" cy="3.5" r="1.35" />
+      <circle cx="5.5" cy="8" r="1.35" />
+      <circle cx="10.5" cy="8" r="1.35" />
+      <circle cx="5.5" cy="12.5" r="1.35" />
+      <circle cx="10.5" cy="12.5" r="1.35" />
+    </svg>
+  );
+}
+
+function ResetPosIcon(): ReactElement {
+  return (
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+    </svg>
+  );
 }
 
 interface DemoTourActiveProps {
@@ -224,20 +320,34 @@ function DemoTourActive({
     () => getTutorialSteps(club.slug, demoCreatedPlayerName),
     [club.slug, demoCreatedPlayerName],
   );
+
   const [hasStarted, setHasStarted] = useState<boolean>(false);
   const [stepIndex, setStepIndex] = useState<number>(0);
-  const [targetEl, setTargetEl] = useState<Element | null>(null);
-  const [activeSheetEl, setActiveSheetEl] = useState<Element | null>(null);
-  const [spotState, setSpotState] = useState<ActiveSpotState | null>(null);
-  const [vp, setVp] = useState<ViewportSize>(() => readViewport());
-  const [navBottom, setNavBottom] = useState<number>(() => readSidebarNavBottom());
-  const [targetMissing, setTargetMissing] = useState<boolean>(false);
+  const [isPreparingStep, setIsPreparingStep] = useState<boolean>(false);
   const [actionCompleted, setActionCompleted] = useState<boolean>(false);
   const [lockedTip, setLockedTip] = useState<LockedTipState | null>(null);
+  const [scrollIndicator, setScrollIndicator] = useState<ScrollIndicatorState>({
+    visible: false,
+    direction: 'down',
+  });
+
+  // Drag & Drop libre du bloc [Grand'Goule + Bulle]
+  const stageRef = useRef<HTMLElement | null>(null);
+  const [stageSize, setStageSize] = useState<StageSize>({ width: 368, height: 420 });
+  const [userPos, setUserPos] = useState<StagePos | null>(null);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const dragSessionRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+  } | null>(null);
 
   const onStepEnterRef = useRef(onStepEnter);
   onStepEnterRef.current = onStepEnter;
   const lockedTipTimerRef = useRef<number | null>(null);
+  const didGuidedScrollRef = useRef<boolean>(false);
 
   const isIntro = !hasStarted;
   const isConclusion = hasStarted && stepIndex >= steps.length;
@@ -251,9 +361,33 @@ function DemoTourActive({
   const stepResetAction = currentStep?.resetAction ?? null;
   const stepSelector = currentStep?.targetSelector ?? null;
   const stepFocusSelector = currentStep?.focusSelector ?? null;
+  const stepPointerSelector = currentStep?.pointerSelector ?? null;
   const stepInteractionMode = currentStep?.interactionMode ?? null;
   const stepLockSpotlightClicks = Boolean(currentStep?.lockSpotlightClicks);
   const isNavStep = stepInteractionMode === 'nav';
+
+  // Préchargement immédiat des 9 variantes détourées de Grand'Goule dès le montage du tour
+  useEffect(() => {
+    preloadMascotPoses();
+  }, []);
+
+  // Moteur de tracking haute précision SVG + Capture-phase Scroll + Observers
+  const tracker = useSpotlightTracker({
+    enabled: !isIntro && !isConclusion && Boolean(stepId),
+    stepId,
+    route: stepRoute,
+    targetSelector: stepSelector,
+    pointerSelector: stepPointerSelector,
+    isNavStep,
+    padding: currentStep?.spotlightPadding,
+    suspended: isPreparingStep,
+    allowStepTransition: !didGuidedScrollRef.current,
+  });
+
+  const targetMissing = tracker.missing && !isPreparingStep;
+  const activeSheetEl = tracker.activeSheetEl;
+  const hasOpenSheet =
+    Boolean(activeSheetEl) || Boolean(tracker.targetEl?.classList.contains('sheet-panel'));
 
   const requiresAction =
     Boolean(stepRequiredAction) &&
@@ -264,13 +398,7 @@ function DemoTourActive({
   const isActionLocked = requiresAction && !actionCompleted && !targetMissing;
   const isActionDone = (requiresAction || Boolean(stepOptionalAction)) && actionCompleted;
 
-  // Seul un spotlight explicitement mesuré pour l'étape courante est affiché (zéro cadre rouge flottant entre routes).
-  const activeSpot =
-    !isIntro && !isConclusion && stepId && spotState && spotState.stepId === stepId
-      ? spotState
-      : null;
-
-  // Classe globale sur body pendant le tour pour éviter le double assombrissement et les transitions lentes.
+  // Classe globale sur body pendant le tour
   useEffect(() => {
     document.body.classList.add('demo-tour-active');
     return () => {
@@ -280,17 +408,7 @@ function DemoTourActive({
     };
   }, []);
 
-  // Suivi taille viewport et hauteur du menu sidebar.
-  useEffect(() => {
-    const onResize = (): void => {
-      setVp(readViewport());
-      setNavBottom(readSidebarNavBottom());
-    };
-    window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-
-  // Verrouillage strict de la route active + cible de navigation guidée dans la sidebar.
+  // Verrouillage strict des routes parasites + surbrillance de l'onglet cible dans le menu
   useEffect(() => {
     if (isIntro || isConclusion || !stepRoute) {
       setTourRouteLock(null);
@@ -306,6 +424,39 @@ function DemoTourActive({
     setTourRouteLock(stepRoute);
   }, [isIntro, isConclusion, stepRoute, isNavStep, stepNavTargetTab]);
 
+  // Mesure temps réel des dimensions du bloc compagnon pour un clamping viewport strict
+  useLayoutEffect(() => {
+    if (isIntro || isConclusion) return undefined;
+    const node = stageRef.current;
+    if (!node) return undefined;
+
+    const readSize = (): void => {
+      const r = node.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        setStageSize((prev) =>
+          Math.abs(prev.width - r.width) < 1 && Math.abs(prev.height - r.height) < 1
+            ? prev
+            : { width: Math.ceil(r.width), height: Math.ceil(r.height) },
+        );
+      }
+    };
+
+    readSize();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(readSize);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [isIntro, isConclusion, stepId]);
+
+  // Re-clamp automatique si l'utilisateur redimensionne la fenêtre après avoir déplacé la bulle
+  useEffect(() => {
+    setUserPos((prev) => {
+      if (!prev) return prev;
+      const next = clampStagePos(prev, stageSize, tracker.viewport);
+      return next.x === prev.x && next.y === prev.y ? prev : next;
+    });
+  }, [stageSize, tracker.viewport]);
+
   const closeAllOverlays = useCallback((): void => {
     setSquadAddModal(null);
     openPlayerSheet(null);
@@ -318,15 +469,16 @@ function DemoTourActive({
   const goToStep = useCallback(
     (nextIndex: number): void => {
       const clamped = Math.max(0, Math.min(steps.length, nextIndex));
-      closeAllOverlays();
-      setActiveSheetEl(null);
-      setTargetEl(null);
-      setSpotState(null);
+      const nextStep = steps[clamped];
+      if (!nextStep?.keepOverlaysOnEnter) {
+        closeAllOverlays();
+      }
       setLockedTip(null);
       setActionCompleted(false);
+      setScrollIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       setStepIndex(clamped);
     },
-    [steps.length, closeAllOverlays],
+    [steps, closeAllOverlays],
   );
 
   const handleFinishTour = useCallback(
@@ -375,17 +527,15 @@ function DemoTourActive({
     [closeAllOverlays, hasStartedTimer],
   );
 
-  // Préparation de la vue via onStepEnter(stepId), attente effective du montage DOM, scroll + mesure.
+  // Orchestration d'entrée d'étape : hook onStepEnter -> montage cible -> scroll guidé chorégraphié -> verrouillage spotlight + flèche
   useEffect(() => {
     if (isIntro) {
       return undefined;
     }
     if (isConclusion) {
       closeAllOverlays();
-      setTargetEl(null);
-      setActiveSheetEl(null);
-      setSpotState(null);
       setLockedTip(null);
+      setScrollIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return undefined;
     }
     if (!stepId) return undefined;
@@ -393,12 +543,11 @@ function DemoTourActive({
     let cancelled = false;
     let advanced = false;
     let unsubscribe: (() => void) | null = null;
+    let activeScrollHandle: GuidedScrollHandle | null = null;
 
-    setTargetMissing(false);
     setActionCompleted(false);
-    setActiveSheetEl(null);
-    setTargetEl(null);
-    setSpotState(null);
+    setIsPreparingStep(true);
+    didGuidedScrollRef.current = false;
 
     const handleAdvance = (): void => {
       if (cancelled || advanced) return;
@@ -435,69 +584,65 @@ function DemoTourActive({
         } catch {
           /* erreur ignorée pour ne jamais bloquer le tutoriel */
         }
-        if (cancelled) return;
+        if (cancelled || advanced) return;
       }
 
       if (!stepSelector) {
-        setTargetEl(null);
-        setSpotState(null);
+        setIsPreparingStep(false);
         return;
       }
 
-      const el = await waitForElement(stepSelector, WAIT_TIMEOUT_MS);
+      const primaryEl = await waitForElement(stepSelector, WAIT_TIMEOUT_MS);
       if (cancelled || advanced) return;
 
-      if (!el) {
-        setTargetEl(null);
-        setSpotState(null);
-        setTargetMissing(true);
+      if (!primaryEl) {
+        setIsPreparingStep(false);
         return;
       }
 
-      const viewport = readViewport();
-      setVp(viewport);
-      setNavBottom(readSidebarNavBottom());
-
-      const isSheetTarget = el.classList.contains('sheet-panel');
-      if (!isSheetTarget && !isNavStep) {
-        const rect = el.getBoundingClientRect();
-        const fitsCentered = rect.height <= viewport.height * 0.72;
-        el.scrollIntoView({
-          behavior: 'auto',
-          block: fitsCentered ? 'center' : 'start',
-          inline: 'nearest',
-        });
-      }
-
+      // Laisse le navigateur terminer le layout après changement de vue ou ouverture de tiroir
       await nextAnimationFrame();
       if (cancelled || advanced) return;
 
-      const curVp = readViewport();
-      setNavBottom(readSidebarNavBottom());
-      const measured = measureSpotlight(
-        el,
-        curVp,
-        isSheetTarget ? 0 : isNavStep ? NAV_SPOTLIGHT_PAD : SPOTLIGHT_PAD,
-        isSheetTarget ? 0 : 4,
-      );
-      const holeRect = measured && isNavStep ? measureNavHole(measured, curVp) : measured;
+      // Scroll guidé chorégraphié si la cible (ou le bouton d'action à l'intérieur d'un tiroir) est hors écran
+      if (!isNavStep) {
+        const focusEl = stepFocusSelector ? findRenderedElement(stepFocusSelector) : null;
+        const isSheetPanel = primaryEl.classList.contains('sheet-panel');
+        const scrollCandidate = isSheetPanel ? focusEl : primaryEl;
 
-      setTargetEl(el);
-      setSpotState(
-        measured && holeRect
-          ? { stepId, rect: measured, holeRect, isSheet: isSheetTarget, instant: true }
-          : null,
-      );
+        if (scrollCandidate) {
+          const plan = planGuidedScroll(scrollCandidate, 80);
+          if (plan.needed) {
+            didGuidedScrollRef.current = true;
+            setScrollIndicator({ visible: true, direction: plan.direction });
 
-      // Sur les étapes de saisie (ex. Bronco), donne le focus au champ sans casser le scroll.
+            // Brève amorce visuelle (120 ms) avant de lancer la glisse fluide
+            await new Promise<void>((resolve) => {
+              window.setTimeout(resolve, 120);
+            });
+            if (cancelled || advanced) return;
+
+            activeScrollHandle = runGuidedScroll(plan);
+            await activeScrollHandle.promise;
+            activeScrollHandle = null;
+            if (cancelled || advanced) return;
+
+            setScrollIndicator({ visible: false, direction: plan.direction });
+          }
+        }
+      }
+
+      setIsPreparingStep(false);
+
+      // Sur les étapes de saisie (ex. Bronco), donne le focus au champ sans casser le scroll
       if (stepInteractionMode === 'input' && stepFocusSelector) {
-        const inputEl = document.querySelector(stepFocusSelector);
+        const inputEl = findPrimaryRenderedElement(stepFocusSelector);
         if (inputEl instanceof HTMLElement) {
           window.setTimeout(() => {
             if (!cancelled) {
               inputEl.focus({ preventScroll: true });
             }
-          }, 180);
+          }, 140);
         }
       }
     };
@@ -506,6 +651,8 @@ function DemoTourActive({
 
     return () => {
       cancelled = true;
+      activeScrollHandle?.cancel();
+      setScrollIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       if (unsubscribe) unsubscribe();
     };
   }, [
@@ -524,9 +671,11 @@ function DemoTourActive({
     closeAllOverlays,
   ]);
 
-  // Mise en évidence visuelle discrète de l'élément précis attendu quand une action est requise.
+  // Surbrillance matte de l'élément précis attendu quand une action est requise
   useEffect(() => {
-    if (isIntro || isConclusion || !stepFocusSelector || !isActionLocked) return undefined;
+    if (isIntro || isConclusion || !stepFocusSelector || !isActionLocked || isPreparingStep) {
+      return undefined;
+    }
     let highlighted: Element | null = null;
     const apply = (): void => {
       const next = findRenderedElement(stepFocusSelector);
@@ -544,20 +693,29 @@ function DemoTourActive({
       window.clearInterval(timer);
       if (highlighted) highlighted.classList.remove(FOCUS_PULSE_CLASS);
     };
-  }, [isIntro, isConclusion, stepFocusSelector, isActionLocked, targetEl, activeSheetEl]);
+  }, [
+    isIntro,
+    isConclusion,
+    stepFocusSelector,
+    isActionLocked,
+    isPreparingStep,
+    tracker.targetEl,
+    activeSheetEl,
+  ]);
 
-  // Marqueur DOM sur la zone verrouillée aux clics (ex. Étape 2 Accueil) pour le curseur et le tooltip.
+  // Marqueur DOM sur la zone verrouillée aux clics (ex. Tableau de bord purement informatif)
   useEffect(() => {
-    if (isIntro || isConclusion || !stepLockSpotlightClicks || !targetEl || activeSheetEl) {
+    const el = tracker.targetEl;
+    if (isIntro || isConclusion || !stepLockSpotlightClicks || !el || activeSheetEl) {
       return undefined;
     }
-    targetEl.setAttribute('data-tour-clicks-locked', 'true');
+    el.setAttribute('data-tour-clicks-locked', 'true');
     return () => {
-      targetEl.removeAttribute('data-tour-clicks-locked');
+      el.removeAttribute('data-tour-clicks-locked');
     };
-  }, [isIntro, isConclusion, stepLockSpotlightClicks, targetEl, activeSheetEl]);
+  }, [isIntro, isConclusion, stepLockSpotlightClicks, tracker.targetEl, activeSheetEl]);
 
-  // Feedback visuel clair (curseur adapté + micro-tooltip « Disponible en démo libre ») sur tous les boutons neutralisés.
+  // Feedback visuel (curseur + micro-tooltip) sur les boutons/onglets temporairement verrouillés
   useEffect(() => {
     if (isIntro || isConclusion) return undefined;
 
@@ -570,7 +728,10 @@ function DemoTourActive({
 
     const showTipFor = (el: HTMLElement, stickyMs = 0): void => {
       const text = el.getAttribute('data-tour-locked') || 'Disponible en démo libre';
-      const pos = computeTipPosition(el, readViewport());
+      const pos = computeTipPosition(el, {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
       clearStickyTimer();
       setLockedTip((prev) => ({
         text,
@@ -659,197 +820,7 @@ function DemoTourActive({
     };
   }, [isIntro, isConclusion, stepLockSpotlightClicks, activeSheetEl]);
 
-  // Suivi réactif du spotlight : synchronisation instantanée sur les tiroirs (.sheet-panel) + ResizeObserver + scroll/resize.
-  useEffect(() => {
-    if (isIntro || isConclusion || !stepId || !stepSelector || !targetEl) return undefined;
-
-    let rafId = 0;
-    let settleRafId = 0;
-    let settleEnd = Date.now() + SETTLE_WINDOW_MS;
-    let currentBaseEl: Element | null = targetEl;
-    let observedTargetEl: Element | null = null;
-    let lastSheetEl: Element | null = isNavStep ? null : findOpenSheetPanel();
-
-    const resolveEffectiveEl = (): { el: Element | null; isSheet: boolean } => {
-      // Sur les étapes `nav`, on garde strictement le focus sur l'onglet cible (même si QuickCreateModal mobile est ouvert).
-      if (!isNavStep) {
-        const openSheet = findOpenSheetPanel();
-        if (openSheet) {
-          setLockedTip(null);
-          const isStepOwnSheet = Boolean(currentBaseEl && currentBaseEl === openSheet);
-          if (!isStepOwnSheet) {
-            setActiveSheetEl((prev) => (prev === openSheet ? prev : openSheet));
-          } else {
-            setActiveSheetEl((prev) => (prev === null ? prev : null));
-          }
-          return { el: openSheet, isSheet: true };
-        }
-      }
-
-      setActiveSheetEl((prev) => (prev === null ? prev : null));
-
-      if (!currentBaseEl || !currentBaseEl.isConnected) {
-        const refound = findRenderedElement(stepSelector);
-        if (refound) {
-          currentBaseEl = refound;
-          setTargetEl(refound);
-          setTargetMissing(false);
-        } else {
-          currentBaseEl = null;
-        }
-      }
-
-      if (!currentBaseEl) return { el: null, isSheet: false };
-      return { el: currentBaseEl, isSheet: currentBaseEl.classList.contains('sheet-panel') };
-    };
-
-    const startSettle = (durationMs: number): void => {
-      settleEnd = Math.max(settleEnd, Date.now() + durationMs);
-      if (settleRafId === 0) {
-        settleRafId = window.requestAnimationFrame(settle);
-      }
-    };
-
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => scheduleUpdate()) : null;
-
-    const targetMutationObserver =
-      typeof MutationObserver !== 'undefined'
-        ? new MutationObserver(() => {
-            startSettle(260);
-            scheduleUpdate();
-          })
-        : null;
-
-    const syncObservers = (el: Element | null): void => {
-      if (observedTargetEl === el) return;
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-        resizeObserver.observe(document.documentElement);
-        if (el) resizeObserver.observe(el);
-      }
-      if (targetMutationObserver) {
-        targetMutationObserver.disconnect();
-        if (el) {
-          targetMutationObserver.observe(el, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['open', 'class', 'style', 'aria-expanded', 'hidden'],
-          });
-        }
-      }
-      observedTargetEl = el;
-    };
-
-    let missingSince = 0;
-
-    const update = (instant = false): void => {
-      const { el, isSheet } = resolveEffectiveEl();
-      syncObservers(el);
-      const nextVp = readViewport();
-      setVp(nextVp);
-      const nextNavBottom = readSidebarNavBottom();
-      setNavBottom((prev) => (Math.abs(prev - nextNavBottom) >= 2 ? nextNavBottom : prev));
-
-      if (el) {
-        missingSince = 0;
-        const measured = measureSpotlight(
-          el,
-          nextVp,
-          isSheet ? 0 : isNavStep ? NAV_SPOTLIGHT_PAD : SPOTLIGHT_PAD,
-          isSheet ? 0 : 4,
-        );
-        if (measured) {
-          const holeRect = isNavStep ? measureNavHole(measured, nextVp) : measured;
-          setSpotState((prev) => {
-            if (
-              prev &&
-              prev.stepId === stepId &&
-              prev.isSheet === isSheet &&
-              prev.instant === instant &&
-              Math.abs(prev.rect.left - measured.left) < 0.5 &&
-              Math.abs(prev.rect.top - measured.top) < 0.5 &&
-              Math.abs(prev.rect.width - measured.width) < 0.5 &&
-              Math.abs(prev.rect.height - measured.height) < 0.5 &&
-              Math.abs(prev.holeRect.bottom - holeRect.bottom) < 0.5
-            ) {
-              return prev;
-            }
-            return { stepId, rect: measured, holeRect, isSheet, instant };
-          });
-        }
-      } else {
-        if (missingSince === 0) {
-          missingSince = Date.now();
-          startSettle(240);
-        } else if (Date.now() - missingSince > 220) {
-          setSpotState(null);
-          setTargetMissing(true);
-        }
-      }
-    };
-
-    const scheduleUpdate = (): void => {
-      if (rafId !== 0) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = 0;
-        update(false);
-      });
-    };
-
-    const bodyObserver =
-      typeof MutationObserver !== 'undefined' && document.body
-        ? new MutationObserver(() => {
-            if (!isNavStep) {
-              // Bascule synchrone immédiate (0 ms de latence) dès qu'un tiroir .sheet-panel s'ouvre ou se ferme.
-              const nextSheet = findOpenSheetPanel();
-              if (nextSheet !== lastSheetEl) {
-                lastSheetEl = nextSheet;
-                update(true);
-                startSettle(180);
-                return;
-              }
-            }
-            startSettle(220);
-            scheduleUpdate();
-          })
-        : null;
-
-    if (bodyObserver && document.body) {
-      bodyObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-      });
-    }
-
-    function settle(): void {
-      update(false);
-      if (Date.now() < settleEnd) {
-        settleRafId = window.requestAnimationFrame(settle);
-      } else {
-        settleRafId = 0;
-      }
-    }
-
-    settleRafId = window.requestAnimationFrame(settle);
-
-    window.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true });
-    window.addEventListener('resize', scheduleUpdate, { passive: true });
-
-    return () => {
-      settleEnd = 0;
-      if (rafId !== 0) window.cancelAnimationFrame(rafId);
-      if (settleRafId !== 0) window.cancelAnimationFrame(settleRafId);
-      resizeObserver?.disconnect();
-      targetMutationObserver?.disconnect();
-      bodyObserver?.disconnect();
-      window.removeEventListener('scroll', scheduleUpdate, { capture: true });
-      window.removeEventListener('resize', scheduleUpdate);
-    };
-  }, [isIntro, isConclusion, stepId, stepSelector, targetEl, isNavStep]);
-
-  // Raccourcis clavier respectant strictement le verrouillage des étapes interactives.
+  // Raccourcis clavier respectant le verrouillage des étapes interactives
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
       if (isConclusion) return;
@@ -897,6 +868,92 @@ function DemoTourActive({
     handleFinishTour,
   ]);
 
+  // Position calculée (auto anti-collision ou position manuelle choisie par l'utilisateur)
+  const autoPos = useMemo(
+    () =>
+      computeAutoStagePos(
+        stageSize,
+        tracker.viewport,
+        tracker.rect,
+        tracker.pointerTargetRect,
+        isNavStep,
+        hasOpenSheet,
+      ),
+    [
+      stageSize,
+      tracker.viewport,
+      tracker.rect,
+      tracker.pointerTargetRect,
+      isNavStep,
+      hasOpenSheet,
+    ],
+  );
+
+  const effectivePos = useMemo(
+    () =>
+      userPos
+        ? clampStagePos(userPos, stageSize, tracker.viewport)
+        : autoPos,
+    [userPos, stageSize, tracker.viewport, autoPos],
+  );
+
+  // Handlers Pointer Events pour le Drag & Drop fluide (souris + tactile)
+  const handleDragPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLElement>): void => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const target = e.target as Element | null;
+      if (target?.closest('button, a, input, select, textarea, [role="button"]')) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore if capture unsupported */
+      }
+      dragSessionRef.current = {
+        pointerId: e.pointerId,
+        startClientX: e.clientX,
+        startClientY: e.clientY,
+        originX: effectivePos.x,
+        originY: effectivePos.y,
+      };
+      setIsDragging(true);
+    },
+    [effectivePos.x, effectivePos.y],
+  );
+
+  const handleDragPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLElement>): void => {
+      const drag = dragSessionRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      const dx = e.clientX - drag.startClientX;
+      const dy = e.clientY - drag.startClientY;
+      const next = clampStagePos(
+        { x: drag.originX + dx, y: drag.originY + dy },
+        stageSize,
+        tracker.viewport,
+      );
+      setUserPos(next);
+    },
+    [stageSize, tracker.viewport],
+  );
+
+  const handleDragPointerEnd = useCallback((e: ReactPointerEvent<HTMLElement>): void => {
+    const drag = dragSessionRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragSessionRef.current = null;
+    setIsDragging(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   /* ===================== ÉCRAN D'ACCUEIL INTERMÉDIAIRE (AVANT L'ÉTAPE 1) ===================== */
   if (isIntro) {
     const introCopy = getIntroCopy(club.slug);
@@ -911,13 +968,7 @@ function DemoTourActive({
         <div className="demo-tour-modal-card demo-tour-intro-card">
           <div className="demo-tour-intro-hero">
             <div className="demo-tour-intro-mascot" aria-hidden="true">
-              <DemoMascot
-                club={club}
-                pose={introCopy.pose}
-                variant="stage"
-                facing="right"
-                size={136}
-              />
+              <DemoMascot club={club} pose={introCopy.pose} variant="stage" size={146} />
             </div>
 
             <div className="demo-tour-modal-head-text">
@@ -938,6 +989,14 @@ function DemoTourActive({
                 {p}
               </p>
             ))}
+          </div>
+
+          {/* Annonce explicite du déplacement libre Drag & Drop dès l'écran d'introduction */}
+          <div className="demo-tour-drag-callout" role="note">
+            <span className="demo-tour-drag-callout-icon" aria-hidden="true">
+              <GripIcon />
+            </span>
+            <span>{introCopy.dragTip}</span>
           </div>
 
           <div className="demo-tour-chapter-chips" aria-label="Au programme de la visite">
@@ -984,13 +1043,7 @@ function DemoTourActive({
         <div className="demo-tour-modal-card">
           <div className="demo-tour-modal-head">
             <div className="demo-tour-modal-mascot" aria-hidden="true">
-              <DemoMascot
-                club={club}
-                pose={conclusionCopy.pose}
-                variant="stage"
-                facing="right"
-                size={112}
-              />
+              <DemoMascot club={club} pose={conclusionCopy.pose} variant="stage" size={126} />
             </div>
 
             <div className="demo-tour-modal-head-text">
@@ -1066,66 +1119,33 @@ function DemoTourActive({
   const chapterIndex = TOUR_CHAPTERS.findIndex((c) => c.id === currentStep.chapter);
   const canPrev = stepIndex > 0;
   const isLastStep = stepIndex === steps.length - 1;
-  const isDesktopSidebar = vp.width >= DESKTOP_SIDEBAR_BREAKPOINT;
+  const isDesktop = tracker.viewport.width >= DESKTOP_SIDEBAR_BREAKPOINT;
 
-  const spot = activeSpot?.rect ?? null;
-  const hole = activeSpot?.holeRect ?? spot;
-  const ringInstant = Boolean(activeSpot?.instant);
+  const mascotSize = isDesktop
+    ? tracker.viewport.height >= 860
+      ? 168
+      : 144
+    : 108;
 
-  // Calcul anti-chevauchement : espace vertical disponible sous `.sidebar-nav`
-  const availBelowNav = isDesktopSidebar ? Math.max(0, vp.height - navBottom - 16) : 0;
-  const shiftBesideNav =
-    isDesktopSidebar && isNavStep && availBelowNav < MIN_SIDEBAR_AVAIL_FOR_NAV_STEP;
-
-  const stageMode: 'sidebar' | 'beside-nav' | 'mobile' = !isDesktopSidebar
-    ? 'mobile'
-    : shiftBesideNav
-      ? 'beside-nav'
-      : 'sidebar';
-
-  // Taille généreuse de Grand'Goule détourée, adaptée strictement à l'espace disponible sous les onglets
-  const mascotSize =
-    stageMode === 'beside-nav'
-      ? 124
-      : stageMode === 'sidebar'
-        ? availBelowNav >= 520
-          ? 148
-          : availBelowNav >= 430
-            ? 120
-            : availBelowNav >= 360
-              ? 96
-              : 80
-        : 80;
-
-  const sidebarBubbleBodyMaxH =
-    stageMode === 'sidebar'
-      ? Math.max(108, availBelowNav - mascotSize - 108)
-      : Math.max(140, vp.height - 290);
-
-  const besideTop = spot
-    ? Math.max(16, Math.min(vp.height - 360, Math.round(spot.top - 56)))
-    : Math.max(16, Math.min(vp.height - 360, 140));
-
-  const stageStyle: CSSProperties =
-    stageMode === 'beside-nav'
-      ? {
-          top: `${besideTop}px`,
-          ['--tour-bubble-body-max-h' as string]: `${sidebarBubbleBodyMaxH}px`,
-        }
-      : stageMode === 'sidebar'
-        ? {
-            ['--tour-sidebar-max-h' as string]: `${Math.max(220, availBelowNav)}px`,
-            ['--tour-bubble-body-max-h' as string]: `${sidebarBubbleBodyMaxH}px`,
-          }
-        : {};
+  const showPointerArrow =
+    tracker.visible &&
+    !isPreparingStep &&
+    !scrollIndicator.visible &&
+    Boolean(stepPointerSelector) &&
+    Boolean(tracker.pointerTargetRect) &&
+    !activeSheetEl;
 
   const hintText = targetMissing
     ? 'Zone temporairement indisponible sur cet écran — vous pouvez continuer librement.'
     : activeSheetEl
-      ? 'Tiroir ouvert : remplissez ou fermez-le (×), ou cliquez sur Suivant pour continuer.'
+      ? 'Tiroir ouvert : testez ou fermez-le (×), ou cliquez sur Suivant pour continuer.'
       : isActionDone && currentStep.inputDoneHint
         ? currentStep.inputDoneHint
         : currentStep.actionHint ?? '';
+
+  const stageStyle: CSSProperties = {
+    transform: `translate3d(${effectivePos.x}px, ${effectivePos.y}px, 0)`,
+  };
 
   const lockedTipStyle: CSSProperties | undefined = lockedTip
     ? {
@@ -1134,72 +1154,35 @@ function DemoTourActive({
       }
     : undefined;
 
+  const showStepDragTip = Boolean(currentStep.showDragTip) && userPos === null;
+
   return (
     <>
-      {spot && hole ? (
-        <>
-          <div
-            className="demo-tour-blocker"
-            style={{ top: 0, left: 0, width: '100%', height: hole.top }}
-            onClick={swallowClick}
-            aria-hidden="true"
-          />
-          <div
-            className="demo-tour-blocker"
-            style={{
-              top: hole.bottom,
-              left: 0,
-              width: '100%',
-              height: Math.max(0, vp.height - hole.bottom),
-            }}
-            onClick={swallowClick}
-            aria-hidden="true"
-          />
-          <div
-            className="demo-tour-blocker"
-            style={{ top: hole.top, left: 0, width: hole.left, height: hole.height }}
-            onClick={swallowClick}
-            aria-hidden="true"
-          />
-          <div
-            className="demo-tour-blocker"
-            style={{
-              top: hole.top,
-              left: hole.right,
-              width: Math.max(0, vp.width - hole.right),
-              height: hole.height,
-            }}
-            onClick={swallowClick}
-            aria-hidden="true"
-          />
-          <div
-            className={`demo-tour-ring${ringInstant ? ' is-instant' : ''}${
-              isNavStep ? ' is-nav-ring' : ''
-            }`}
-            style={{
-              top: spot.top,
-              left: spot.left,
-              width: spot.width,
-              height: spot.height,
-            }}
-            aria-hidden="true"
-          />
-        </>
-      ) : targetMissing ? (
-        <div
-          className="demo-tour-blocker demo-tour-blocker-full"
-          onClick={swallowClick}
-          aria-hidden="true"
-        />
-      ) : (
-        /* Transition de route en cours : aucun flash noir plein écran, aucun cadre rouge flottant */
-        <div
-          className="demo-tour-click-shield"
-          onClick={swallowClick}
-          aria-hidden="true"
-        />
-      )}
+      {/* Overlay SVG plein écran unique : masque découpé + bouclier anti-clic + cadre rouge synchronisé au pixel près */}
+      <TourSpotlightSvg
+        viewport={tracker.viewport}
+        rect={tracker.rect}
+        contextRect={tracker.contextRect}
+        visible={tracker.visible && !isPreparingStep}
+        fullDimFallback={targetMissing}
+        isNavStep={isNavStep}
+      />
 
+      {/* Indicateur animé de geste tactile pendant le défilement guidé */}
+      <TourScrollIndicator
+        visible={scrollIndicator.visible}
+        direction={scrollIndicator.direction}
+      />
+
+      {/* Flèche directionnelle SVG animée sur chaque élément à cliquer/saisir */}
+      <TourPointerArrow
+        targetRect={tracker.pointerTargetRect}
+        viewport={tracker.viewport}
+        preferredSide={currentStep.preferredArrowSide}
+        visible={showPointerArrow}
+      />
+
+      {/* Micro-tooltip sur les contrôles verrouillés pendant le tour */}
       {lockedTip && lockedTipStyle ? (
         <div
           key={lockedTip.pulseKey}
@@ -1213,64 +1196,98 @@ function DemoTourActive({
         </div>
       ) : null}
 
+      {/* Compagnon flottant [Grand'Goule + Bulle organique] librement déplaçable en Drag & Drop */}
       <aside
-        className={`demo-tour-stage is-${stageMode}`}
+        ref={stageRef}
+        className={`demo-tour-stage${isDesktop ? ' is-desktop' : ' is-mobile'}${
+          isDragging ? ' is-dragging' : ''
+        }`}
         style={stageStyle}
         role="dialog"
         aria-live="polite"
         aria-labelledby="demo-tour-step-title"
       >
-        {/* Grand'Goule grande, libre et détourée au-dessus de la bulle (visuels animés + poses préservés) */}
-        <div className="demo-tour-mascot-stage" aria-hidden="true">
-          <DemoMascot
-            club={club}
-            pose={currentStep.pose}
-            variant="stage"
-            facing={stageMode === 'beside-nav' ? 'left' : 'right'}
-            size={mascotSize}
-          />
+        {/* Grand'Goule grande, libre, détourée et solidaire de la bulle lors du Drag & Drop */}
+        <div
+          className="demo-tour-mascot-stage"
+          onPointerDown={handleDragPointerDown}
+          onPointerMove={handleDragPointerMove}
+          onPointerUp={handleDragPointerEnd}
+          onPointerCancel={handleDragPointerEnd}
+          title="Glisser pour déplacer Grand’Goule et sa bulle"
+          aria-hidden="true"
+        >
+          <DemoMascot club={club} pose={currentStep.pose} variant="stage" size={mascotSize} />
         </div>
 
-        {/* Bulle de dialogue organique avec pointe orientée vers Grand'Goule */}
+        {/* Bulle de dialogue organique élargie, lisible et déplaçable */}
         <div key={currentStep.id} className="demo-tour-bubble">
           <svg
             className="demo-tour-bubble-tail"
-            width="38"
-            height="18"
-            viewBox="0 0 38 18"
+            width="42"
+            height="19"
+            viewBox="0 0 42 19"
             fill="none"
             aria-hidden="true"
           >
             <path
               className="demo-tour-bubble-tail-fill"
-              d="M4 18 C11 16, 15 9, 17 1 C20 9, 25 15, 34 18 Z"
+              d="M4 19 C12 17, 17 10, 20 1 C23 10, 29 16, 38 19 Z"
             />
             <path
               className="demo-tour-bubble-tail-stroke"
-              d="M4 17.5 C11 15.5, 15 9, 17 1 C20 9, 25 14.5, 34 17.5"
+              d="M4 18.4 C12 16.4, 17 9.8, 20 1 C23 9.8, 29 15.6, 38 18.4"
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
             />
           </svg>
 
-          <div className="demo-tour-bubble-body">
-            <div className="demo-tour-topbar">
-              <span className="eyebrow demo-tour-chapter-label">{chapterMeta.label}</span>
-              <div className="demo-tour-topbar-right">
-                <span className="num demo-tour-progress">
-                  {stepIndex + 1} / {steps.length}
-                </span>
+          {/* Poignée de déplacement explicite (Drag & Drop souris + tactile) */}
+          <div
+            className={`demo-tour-drag-handle${showStepDragTip ? ' is-nudging' : ''}`}
+            onPointerDown={handleDragPointerDown}
+            onPointerMove={handleDragPointerMove}
+            onPointerUp={handleDragPointerEnd}
+            onPointerCancel={handleDragPointerEnd}
+            title="Maintenir et glisser pour déplacer librement la bulle"
+          >
+            <span className="demo-tour-drag-grip">
+              <GripIcon />
+              <span className="demo-tour-drag-label">Déplacer</span>
+            </span>
+
+            <div className="demo-tour-topbar-right">
+              {userPos !== null ? (
                 <button
                   type="button"
-                  className="demo-tour-close-btn"
-                  onClick={() => handleFinishTour(false)}
-                  aria-label="Passer directement en démo libre"
-                  title="Passer directement en démo libre"
+                  className="demo-tour-reset-pos-btn"
+                  onClick={() => setUserPos(null)}
+                  title="Replacer automatiquement la bulle"
+                  aria-label="Replacer automatiquement la bulle"
                 >
-                  ×
+                  <ResetPosIcon />
+                  <span>Auto</span>
                 </button>
-              </div>
+              ) : null}
+              <span className="num demo-tour-progress">
+                {stepIndex + 1} / {steps.length}
+              </span>
+              <button
+                type="button"
+                className="demo-tour-close-btn"
+                onClick={() => handleFinishTour(false)}
+                aria-label="Passer directement en démo libre"
+                title="Passer directement en démo libre"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+
+          <div className="demo-tour-bubble-body">
+            <div className="demo-tour-chapter-row">
+              <span className="eyebrow demo-tour-chapter-label">{chapterMeta.label}</span>
             </div>
 
             <div
@@ -1300,6 +1317,18 @@ function DemoTourActive({
 
             <p className="demo-tour-message">{currentStep.description}</p>
 
+            {/* Astuce explicite de déplacement Drag & Drop sur la 1re étape */}
+            {showStepDragTip ? (
+              <div className="demo-tour-step-drag-tip" role="note">
+                <span className="demo-tour-step-drag-tip-ic" aria-hidden="true">
+                  <GripIcon />
+                </span>
+                <span>
+                  Tu peux déplacer Grand’Goule et cette bulle où tu veux sur l’écran via la poignée ci-dessus.
+                </span>
+              </div>
+            ) : null}
+
             {hintText ? (
               <div
                 className={`demo-tour-hint${
@@ -1308,7 +1337,7 @@ function DemoTourActive({
               >
                 {isActionLocked ? (
                   <span className="demo-tour-action-pill required">
-                    {isNavStep ? 'Navigation guidée' : 'Action requise'}
+                    {isNavStep ? 'Clic menu requis' : 'Action guidée'}
                   </span>
                 ) : isActionDone ? (
                   <span className="demo-tour-action-pill done">Validé</span>
@@ -1337,7 +1366,7 @@ function DemoTourActive({
                   disabled
                   title={`Cliquez sur « ${currentStep.navTargetLabel ?? 'l’onglet'} » dans le menu`}
                 >
-                  Clique sur « {currentStep.navTargetLabel} » {isDesktopSidebar ? '↖' : '↑'}
+                  Clique sur « {currentStep.navTargetLabel} »
                 </button>
               ) : (
                 <button
@@ -1346,7 +1375,7 @@ function DemoTourActive({
                   disabled={!canAdvance}
                   title={
                     isActionLocked
-                      ? 'Complétez l’action indiquée ci-dessus pour activer Suivant'
+                      ? 'Effectuez l’action indiquée par la flèche pour enchaîner automatiquement'
                       : undefined
                   }
                   onClick={() => goToStep(stepIndex + 1)}
@@ -1362,15 +1391,15 @@ function DemoTourActive({
                 className="demo-tour-skip-link"
                 onClick={() => handleFinishTour(false)}
               >
-                Passer en démo libre
+                Quitter vers démo libre
               </button>
-              {isNavStep && isActionLocked ? (
+              {isActionLocked ? (
                 <button
                   type="button"
                   className="demo-tour-pass-step-link"
                   onClick={() => goToStep(stepIndex + 1)}
                 >
-                  Passer →
+                  Passer cette étape →
                 </button>
               ) : null}
             </div>

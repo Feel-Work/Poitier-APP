@@ -1,6 +1,7 @@
-/* Tour guidé démo — Dark-First mat SPR, Grand'Goule libre & détourée en bas de sidebar, bulle organique, zéro glow, zéro chevauchement. */
+/* Tour guidé démo SPR — Dark-First mat, SVG spotlight unifié, flèche directionnelle animée,
+   scroll guidé tactile et bulle Grand'Goule élargie & librement déplaçable (Drag & Drop). */
 
-/* Évite le double assombrissement des tiroirs/modales ouverts pendant le tour (le blocker gère le voile). */
+/* Évite le double assombrissement des tiroirs/modales ouverts pendant le tour (le SVG gère le voile). */
 body.demo-tour-active .sheet-backdrop {
   background: transparent;
 }
@@ -10,14 +11,7 @@ body.demo-tour-active .page-content {
   animation: none !important;
 }
 
-/* Libère proprement le bas de la sidebar pour Grand'Goule + bulle (zéro superposition visuelle). */
-body.demo-tour-active .sidebar-footer {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* Entrée rapide sans translation latérale sur les tiroirs pendant le tour pour synchronisation 0 ms du spotlight. */
+/* Entrée propre sans translation latérale saccadée sur les tiroirs pendant le tour. */
 body.demo-tour-active .sheet-panel {
   animation: tourSheetFade 110ms ease both !important;
 }
@@ -31,60 +25,350 @@ body.demo-tour-active .sheet-panel {
   }
 }
 
-/* Fond assombri mat (~58 %) autour du spotlight. */
-.demo-tour-blocker {
+/* ========== Overlay SVG plein écran (Source unique de vérité géométrique) ========== */
+
+.demo-tour-svg {
   position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
   z-index: 950;
-  pointer-events: auto;
-  background: color-mix(in srgb, var(--bg) 58%, transparent);
-  -webkit-backdrop-filter: blur(1px);
-  backdrop-filter: blur(1px);
-  transition: background 120ms ease;
-}
-
-.demo-tour-blocker-full {
-  inset: 0;
-}
-
-.demo-tour-click-shield {
-  position: fixed;
-  inset: 0;
-  z-index: 949;
-  pointer-events: auto;
-  background: transparent;
-}
-
-.demo-tour-ring {
-  position: fixed;
-  z-index: 951;
   pointer-events: none;
-  box-sizing: border-box;
-  border: 2px solid var(--accent);
-  border-radius: var(--r);
-  box-shadow: none;
-  transition: top 90ms ease, left 90ms ease, width 90ms ease, height 90ms ease;
+  display: block;
+  overflow: visible;
+  opacity: 0;
+  transition: opacity 140ms ease;
 }
 
-.demo-tour-ring.is-instant {
-  transition: none !important;
+.demo-tour-svg.is-visible {
+  opacity: 1;
 }
 
-.demo-tour-ring.is-nav-ring {
-  border-radius: 12px;
-  animation: tourNavRingPulse 1.5s ease-in-out infinite;
+.demo-tour-svg-dim {
+  fill: rgba(11, 12, 14, 0.62);
 }
 
-@keyframes tourNavRingPulse {
+[data-theme='light'] .demo-tour-svg-dim {
+  fill: rgba(11, 12, 14, 0.46);
+}
+
+.demo-tour-svg-ring {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.demo-tour-svg-ring.is-nav-ring {
+  animation: tourSvgRingPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes tourSvgRingPulse {
   0%,
   100% {
-    border-color: var(--accent);
+    stroke-opacity: 1;
   }
   50% {
-    border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+    stroke-opacity: 0.52;
   }
 }
 
-/* Mise en surbrillance matte de l'onglet cible dans la sidebar / menu mobile (zéro glow). */
+/* ========== Flèche directionnelle SVG animée (<TourPointerArrow />) ========== */
+
+.demo-tour-pointer-arrow {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 956;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+  animation: tourPointerFadeIn 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.demo-tour-pointer-bounce {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+}
+
+.demo-tour-pointer-svg {
+  display: block;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.48));
+}
+
+/* Rebond directionnel GPU-accelerated le long de l'axe de la flèche */
+.demo-tour-pointer-arrow.is-side-right .demo-tour-pointer-bounce {
+  animation: tourArrowBounceLeft 950ms cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.demo-tour-pointer-arrow.is-side-left .demo-tour-pointer-bounce {
+  animation: tourArrowBounceRight 950ms cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.demo-tour-pointer-arrow.is-side-top .demo-tour-pointer-bounce {
+  animation: tourArrowBounceDown 950ms cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.demo-tour-pointer-arrow.is-side-bottom .demo-tour-pointer-bounce {
+  animation: tourArrowBounceUp 950ms cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes tourPointerFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tourArrowBounceLeft {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(9px, 0, 0);
+  }
+}
+
+@keyframes tourArrowBounceRight {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-9px, 0, 0);
+  }
+}
+
+@keyframes tourArrowBounceDown {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+}
+
+@keyframes tourArrowBounceUp {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, 9px, 0);
+  }
+}
+
+/* ========== Indicateur visuel de défilement guidé (<TourScrollIndicator />) ========== */
+
+.demo-tour-scroll-indicator {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 958;
+  transform: translate(-50%, -50%) scale(0.96);
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px 12px 14px;
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 48%, var(--border));
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease;
+}
+
+.demo-tour-scroll-indicator.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.demo-tour-scroll-pad {
+  position: relative;
+  width: 34px;
+  height: 48px;
+  border-radius: 17px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.demo-tour-scroll-track {
+  position: relative;
+  width: 4px;
+  height: 30px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 80%, transparent);
+  overflow: hidden;
+}
+
+.demo-tour-scroll-trail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.demo-tour-scroll-indicator.is-down .demo-tour-scroll-trail {
+  animation: tourScrollTrailUp 820ms ease-in-out infinite;
+}
+
+.demo-tour-scroll-indicator.is-up .demo-tour-scroll-trail {
+  animation: tourScrollTrailDown 820ms ease-in-out infinite;
+}
+
+.demo-tour-scroll-finger {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin-left: -10px;
+  margin-top: -10px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  will-change: transform;
+}
+
+.demo-tour-scroll-contact {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  margin-left: -5.5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+  border: 1.5px solid var(--accent);
+}
+
+.demo-tour-scroll-hand-svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* Geste tactile naturel : glisser vers le haut pour descendre dans la page, vers le bas pour remonter */
+.demo-tour-scroll-indicator.is-down .demo-tour-scroll-finger {
+  animation: tourFingerSwipeUp 820ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.demo-tour-scroll-indicator.is-up .demo-tour-scroll-finger {
+  animation: tourFingerSwipeDown 820ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.demo-tour-scroll-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.demo-tour-scroll-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.demo-tour-scroll-chevrons {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+@keyframes tourFingerSwipeUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, 10px, 0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -13px, 0) scale(0.92);
+  }
+}
+
+@keyframes tourFingerSwipeDown {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) scale(0.92);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(0, -10px, 0) scale(1);
+  }
+  80% {
+    opacity: 1;
+    transform: translate3d(0, 10px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 13px, 0) scale(0.92);
+  }
+}
+
+@keyframes tourScrollTrailUp {
+  0% {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  25% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.7;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes tourScrollTrailDown {
+  0% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+  25% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.7;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+
+/* ========== Mise en surbrillance matte de l'onglet et des actions ciblées ========== */
+
 .demo-tour-nav-target {
   position: relative;
   background: var(--accent-soft) !important;
@@ -104,7 +388,6 @@ body.demo-tour-active .sheet-panel {
   }
 }
 
-/* Mise en évidence sobre et matte de l'élément précis à cliquer/saisir quand une action est requise. */
 .demo-tour-action-pulse {
   outline: 2px solid var(--accent) !important;
   outline-offset: 2px;
@@ -117,11 +400,11 @@ body.demo-tour-active .sheet-panel {
     outline-color: var(--accent);
   }
   50% {
-    outline-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+    outline-color: color-mix(in srgb, var(--accent) 40%, var(--border));
   }
 }
 
-/* Retour visuel clair sur les boutons/liens temporairement neutralisés pendant le tour guidé. */
+/* Retour visuel clair sur les boutons/onglets temporairement verrouillés */
 [data-tour-locked],
 [data-tour-clicks-locked='true'] button,
 [data-tour-clicks-locked='true'] a,
@@ -138,7 +421,7 @@ body.demo-tour-active .sheet-panel {
 }
 
 [data-tour-locked]:hover {
-  opacity: 0.72;
+  opacity: 0.74;
 }
 
 .demo-tour-locked-tip {
@@ -188,10 +471,12 @@ body.demo-tour-active .sheet-panel {
   }
 }
 
-/* ========== Scène compagnon Grand'Goule + Bulle organique ========== */
+/* ========== Scène compagnon Grand'Goule + Bulle organique élargie & déplaçable ========== */
 
 .demo-tour-stage {
   position: fixed;
+  left: 0;
+  top: 0;
   z-index: 960;
   display: flex;
   flex-direction: column;
@@ -199,41 +484,36 @@ body.demo-tour-active .sheet-panel {
   pointer-events: none;
   font-family: var(--font-sans);
   color: var(--text-primary);
+  will-change: transform;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Desktop (>= 960 px) : ancrage FIXE en bas de la colonne sidebar gauche, strictement sous les onglets de navigation. */
-.demo-tour-stage.is-sidebar {
-  left: 16px;
-  bottom: 12px;
-  top: auto;
-  transform: none;
-  width: min(252px, calc(var(--side-w, 292px) - 32px));
-  max-height: var(--tour-sidebar-max-h, calc(100vh - 330px));
+.demo-tour-stage.is-desktop {
+  width: clamp(344px, 26.5vw, 378px);
 }
 
-/* Décalage propre à droite de la sidebar uniquement quand un onglet déplié ne laisse pas assez de hauteur sous le menu. */
-.demo-tour-stage.is-beside-nav {
-  left: calc(var(--side-w, 292px) + 18px);
-  bottom: auto;
-  transform: none;
-  width: 274px;
-  max-height: calc(100vh - 32px);
-}
-
-/* Mobile / petit écran sans sidebar (< 960 px) : ancrage compact en bas d'écran. */
 .demo-tour-stage.is-mobile {
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  top: auto;
-  transform: none;
-  width: auto;
-  max-width: 460px;
-  margin: 0 auto;
-  max-height: calc(100vh - 20px);
+  width: min(calc(100vw - 24px), 416px);
 }
 
-/* Grand'Goule libre, grande et détourée (sans boîte, sans bordure, sans fond carré). */
+/* Pendant le Drag & Drop : suivi 1:1 instantané sans latence ni sélection de texte */
+.demo-tour-stage.is-dragging {
+  transition: none !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.demo-tour-stage.is-dragging .demo-tour-drag-handle,
+.demo-tour-stage.is-dragging .demo-tour-mascot-stage {
+  cursor: grabbing !important;
+}
+
+.demo-tour-stage.is-dragging .demo-tour-bubble {
+  border-color: color-mix(in srgb, var(--accent) 68%, var(--border));
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.56);
+}
+
+/* Grand'Goule libre, grande, détourée (sans boîte carrée) et saisissable pour déplacer le bloc */
 .demo-tour-mascot-stage {
   position: relative;
   z-index: 2;
@@ -241,19 +521,15 @@ body.demo-tour-active .sheet-panel {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  margin-bottom: -10px;
-  pointer-events: none;
+  margin-bottom: -14px;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
   background: transparent;
   border: none;
 }
 
-.demo-tour-stage.is-mobile .demo-tour-mascot-stage {
-  align-self: flex-start;
-  margin-left: 16px;
-  margin-bottom: -10px;
-}
-
-/* Bulle de dialogue organique : coins asymétriques généreusement arrondis + pointe vers Grand'Goule. */
+/* Bulle de dialogue organique élargie et lisible */
 .demo-tour-bubble {
   position: relative;
   z-index: 1;
@@ -261,30 +537,25 @@ body.demo-tour-active .sheet-panel {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px 10px;
+  gap: 10px;
+  padding: 10px 18px 14px;
   background: var(--surface-elevated);
-  border: 1.5px solid color-mix(in srgb, var(--border) 55%, var(--text-secondary) 45%);
-  border-radius: 26px 22px 28px 20px;
-  box-shadow: 0 16px 34px rgba(0, 0, 0, 0.44);
+  border: 1.5px solid color-mix(in srgb, var(--border) 50%, var(--text-secondary) 50%);
+  border-radius: 26px 24px 28px 22px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
   pointer-events: auto;
   box-sizing: border-box;
-  animation: tourBubbleIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tourBubbleIn 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Pointe / queue organique courbée pointant vers la mascotte au-dessus. */
+/* Pointe / queue organique courbée pointant vers Grand'Goule */
 .demo-tour-bubble-tail {
   position: absolute;
-  top: -16px;
+  top: -17px;
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;
   overflow: visible;
-}
-
-.demo-tour-stage.is-mobile .demo-tour-bubble-tail {
-  left: 58px;
-  transform: none;
 }
 
 .demo-tour-bubble-tail-fill {
@@ -292,61 +563,115 @@ body.demo-tour-active .sheet-panel {
 }
 
 .demo-tour-bubble-tail-stroke {
-  stroke: color-mix(in srgb, var(--border) 55%, var(--text-secondary) 45%);
+  stroke: color-mix(in srgb, var(--border) 50%, var(--text-secondary) 50%);
 }
 
-.demo-tour-bubble-body {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-  max-height: var(--tour-bubble-body-max-h, 280px);
-}
-
-.demo-tour-stage.is-mobile .demo-tour-bubble {
-  gap: 8px;
-  padding: 12px 14px 10px;
-  border-radius: 22px 24px 20px 22px;
-}
-
-.demo-tour-stage.is-mobile .demo-tour-bubble-body {
-  max-height: 34vh;
-}
-
-.demo-tour-topbar {
+/* Poignée Drag & Drop claire en haut de la bulle */
+.demo-tour-drag-handle {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+  padding: 4px 6px 8px;
+  margin: 0 -6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 68%, transparent);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 16px 16px 0 0;
+  transition: background 140ms ease;
 }
 
-.demo-tour-chapter-label {
-  margin: 0;
-  font-size: 10px;
-  letter-spacing: 0.08em;
+.demo-tour-drag-handle:hover {
+  background: color-mix(in srgb, var(--surface) 65%, transparent);
+}
+
+.demo-tour-drag-grip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: color 140ms ease;
+}
+
+.demo-tour-drag-handle:hover .demo-tour-drag-grip {
+  color: var(--text-primary);
+}
+
+.demo-tour-drag-label {
+  opacity: 0.78;
+  transition: opacity 140ms ease;
+}
+
+.demo-tour-drag-handle:hover .demo-tour-drag-label {
+  opacity: 1;
+}
+
+/* Petite animation d'amorce sur la poignée à la 1re étape pour signaler le Drag & Drop */
+.demo-tour-drag-handle.is-nudging .demo-tour-drag-grip {
+  color: var(--text-primary);
+  animation: tourDragNudge 1.6s ease-in-out 2;
+}
+
+@keyframes tourDragNudge {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  25% {
+    transform: translate3d(5px, 0, 0);
+  }
+  55% {
+    transform: translate3d(-4px, 0, 0);
+  }
+  80% {
+    transform: translate3d(2px, 0, 0);
+  }
 }
 
 .demo-tour-topbar-right {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex: none;
+}
+
+.demo-tour-reset-pos-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.demo-tour-reset-pos-btn:hover,
+.demo-tour-reset-pos-btn:focus-visible {
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+  outline: none;
 }
 
 .demo-tour-progress {
   flex: none;
   font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
-  padding: 2px 7px;
+  padding: 2px 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -354,13 +679,13 @@ body.demo-tour-active .sheet-panel {
 
 .demo-tour-close-btn {
   appearance: none;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -377,16 +702,53 @@ body.demo-tour-active .sheet-panel {
   outline: none;
 }
 
+.demo-tour-bubble-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  max-height: min(44vh, 340px);
+}
+
+.demo-tour-stage.is-mobile .demo-tour-bubble {
+  gap: 8px;
+  padding: 9px 14px 12px;
+  border-radius: 22px 24px 20px 22px;
+}
+
+.demo-tour-stage.is-mobile .demo-tour-bubble-body {
+  max-height: 34vh;
+}
+
+.demo-tour-chapter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.demo-tour-chapter-label {
+  margin: 0;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Pastilles de progression par chapitres */
 .demo-tour-chapters-bar {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  gap: 4px;
+  gap: 5px;
 }
 
 .demo-tour-chapter-seg {
-  height: 3px;
+  height: 3.5px;
   border-radius: 999px;
   background: var(--border);
   transition: background 180ms ease;
@@ -403,29 +765,49 @@ body.demo-tour-active .sheet-panel {
 .demo-tour-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 14.5px;
-  line-height: 1.22;
+  font-size: 16.5px;
+  line-height: 1.24;
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .demo-tour-message {
   margin: 0;
-  font-size: 12.2px;
-  line-height: 1.44;
+  font-size: 13.4px;
+  line-height: 1.5;
   color: var(--text-primary);
 }
 
-/* Consigne d'action explicite + pill Action requise / Navigation guidée / Validé */
+/* Astuce Drag & Drop sur la 1re étape */
+.demo-tour-step-drag-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
+  border: 1px dashed color-mix(in srgb, var(--accent) 52%, var(--border));
+  font-size: 11.8px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.demo-tour-step-drag-tip-ic {
+  color: var(--accent);
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Consigne d'action explicite + pill Action requise / Clic menu requis / Validé */
 .demo-tour-hint {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  font-size: 11.4px;
-  line-height: 1.38;
+  gap: 5px;
+  font-size: 12.2px;
+  line-height: 1.42;
   color: var(--text-secondary);
-  padding: 7px 9px;
+  padding: 9px 11px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -446,9 +828,9 @@ body.demo-tour-active .sheet-panel {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  font-size: 9.8px;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -468,13 +850,13 @@ body.demo-tour-active .sheet-panel {
   display: block;
 }
 
-/* Pied de bulle : barre Précédent / Suivant + liens discrets dessous */
+/* Pied de bulle : Précédent / Suivant + liens discrets dessous */
 .demo-tour-footer {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
-  padding-top: 7px;
+  gap: 7px;
+  padding-top: 9px;
   border-top: 1px solid var(--border);
   flex: none;
 }
@@ -483,23 +865,23 @@ body.demo-tour-active .sheet-panel {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
 }
 
 .demo-tour-nav-btns .btn {
   border-radius: 999px;
   flex: 1;
-  min-height: 32px;
-  padding: 0 10px;
-  font-size: 12px;
+  min-height: 35px;
+  padding: 0 12px;
+  font-size: 12.5px;
 }
 
 .demo-tour-nav-wait-btn {
-  flex: 1.5 !important;
-  font-size: 11.4px !important;
+  flex: 1.6 !important;
+  font-size: 12px !important;
   border-color: color-mix(in srgb, var(--accent) 48%, var(--border)) !important;
   color: var(--text-primary) !important;
-  opacity: 0.88 !important;
+  opacity: 0.9 !important;
   cursor: default !important;
   white-space: nowrap;
   overflow: hidden;
@@ -509,8 +891,9 @@ body.demo-tour-active .sheet-panel {
 .demo-tour-footer-links {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px;
 }
 
 .demo-tour-skip-link,
@@ -520,7 +903,7 @@ body.demo-tour-active .sheet-panel {
   border: none;
   padding: 2px 4px;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--text-secondary);
   cursor: pointer;
@@ -558,29 +941,26 @@ body.demo-tour-active .sheet-panel {
   opacity: 1 !important;
 }
 
-/* Compactage léger sur laptop 14" / hauteur <= 800 px */
-@media (max-height: 800px) and (min-width: 960px) {
+/* Adaptation douce sur écrans 1280x800 / laptop 14" */
+@media (max-height: 820px) and (min-width: 960px) {
   .demo-tour-bubble {
-    padding: 10px 12px 9px;
-    gap: 6px;
+    padding: 9px 16px 12px;
+    gap: 8px;
   }
   .demo-tour-bubble-body {
-    gap: 5px;
+    gap: 7px;
   }
   .demo-tour-title {
-    font-size: 13.8px;
+    font-size: 15.5px;
   }
   .demo-tour-message {
-    font-size: 11.8px;
-    line-height: 1.38;
-  }
-  .demo-tour-hint {
-    padding: 6px 8px;
-    font-size: 11px;
+    font-size: 12.8px;
+    line-height: 1.44;
   }
 }
 
 /* ========== Modales Intro & Conclusion (Grand'Goule libre + détourée) ========== */
+
 .demo-tour-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -599,29 +979,29 @@ body.demo-tour-active .sheet-panel {
 
 .demo-tour-modal-card {
   width: 100%;
-  max-width: 556px;
+  max-width: 576px;
   max-height: calc(100vh - 36px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 22px 24px 22px;
+  padding: 24px 26px 24px;
   background: var(--surface);
   border: 1.5px solid color-mix(in srgb, var(--border) 68%, var(--text-secondary) 32%);
   border-radius: 26px 22px 26px 22px;
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.44);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.48);
   animation: tourBubbleIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .demo-tour-intro-card {
-  max-width: 540px;
+  max-width: 564px;
 }
 
 .demo-tour-modal-head,
 .demo-tour-intro-hero {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 18px;
 }
 
 .demo-tour-modal-mascot,
@@ -639,6 +1019,32 @@ body.demo-tour-active .sheet-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.demo-tour-drag-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  border: 1px solid color-mix(in srgb, var(--accent) 46%, var(--border));
+  font-size: 13px;
+  line-height: 1.46;
+  color: var(--text-primary);
+}
+
+.demo-tour-drag-callout-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--bad-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
 }
 
 .demo-tour-intro-skip {
@@ -787,17 +1193,6 @@ body.demo-tour-active .sheet-panel {
   border-radius: 999px;
 }
 
-@keyframes tourBubbleIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @keyframes tourFadeIn {
   from {
     opacity: 0;
@@ -807,35 +1202,31 @@ body.demo-tour-active .sheet-panel {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .demo-tour-stage,
-  .demo-tour-bubble,
-  .demo-tour-modal-backdrop,
-  .demo-tour-modal-card,
-  .demo-tour-action-pulse,
-  .demo-tour-nav-target,
-  .demo-tour-ring.is-nav-ring,
-  .demo-tour-locked-tip,
-  body.demo-tour-active .sheet-panel {
-    animation: none !important;
-    transition: none !important;
+@keyframes tourBubbleIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.985);
   }
-  .demo-tour-ring,
-  .demo-tour-blocker {
-    transition: none;
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
-@media (max-width: 679px) {
-  .demo-tour-modal-card {
-    padding: 18px;
-    border-radius: 20px;
-  }
-  .demo-tour-modal-head,
-  .demo-tour-intro-hero {
-    gap: 10px;
-  }
-  .demo-tour-modal-title {
-    font-size: 18px;
+/* Accessibilité : réduit les mouvements si l'appareil le demande */
+@media (prefers-reduced-motion: reduce) {
+  .demo-tour-stage,
+  .demo-tour-bubble,
+  .demo-tour-pointer-arrow,
+  .demo-tour-pointer-bounce,
+  .demo-tour-scroll-indicator,
+  .demo-tour-scroll-finger,
+  .demo-tour-scroll-trail,
+  .demo-tour-drag-handle.is-nudging .demo-tour-drag-grip,
+  .demo-tour-svg-ring.is-nav-ring,
+  .demo-tour-nav-target,
+  .demo-tour-action-pulse {
+    animation: none !important;
+    transition: none !important;
   }
 }

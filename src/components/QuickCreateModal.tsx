@@ -129,6 +129,7 @@ export default function QuickCreateModal() {
                 type="button"
                 className={`qc-menu-item${isTarget ? ' demo-tour-nav-target' : ''}`}
                 data-tour={`nav-${opt.id}`}
+                data-tour-id={`nav-${opt.id}`}
                 data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
                 onClick={() => {
                   close()

@@ -252,6 +252,7 @@ export function Seg<T extends string>({
           role="tab"
           className="seg-btn"
           data-tour={opt.dataTour}
+          data-tour-id={opt.dataTour}
           aria-selected={value === opt.value}
           onClick={() => onChange(opt.value)}
         >
@@ -325,7 +326,7 @@ export function Sheet({
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="sheet-panel" data-tour={panelDataTour}>
+      <div className="sheet-panel" data-tour={panelDataTour} data-tour-id={panelDataTour}>
         <div className="sheet-grab" aria-hidden="true" />
         <div className="sheet-head">
           <div style={{ minWidth: 0 }}>

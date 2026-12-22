@@ -132,7 +132,7 @@ export default function PhysicalTests() {
           </div>
         </div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
-          <div className="row" data-tour="tests-export-group" style={{ gap: 8 }}>
+          <div className="row" data-tour="tests-export-group" data-tour-id="tests-export-group" style={{ gap: 8 }}>
             <button
               type="button"
               className="btn sm ghost"
@@ -149,6 +149,7 @@ export default function PhysicalTests() {
               type="button"
               className="btn sm ghost"
               data-tour="export-action"
+              data-tour-id="export-action"
               onClick={() => {
                 emitTourAction('export_triggered')
                 exportTestsPdf(campResults, players, activeCampaign?.nom ?? 'Campagne')
@@ -667,7 +668,7 @@ function CampaignComparisonView({
 
   return (
     <div className="stack" style={{ gap: 16 }}>
-      <div className="stack" style={{ gap: 16 }} data-tour="tests-compare-zone">
+      <div className="stack" style={{ gap: 16 }} data-tour="tests-compare-zone" data-tour-id="tests-compare-zone">
       <div className="card">
         <div className="row-between" style={{ gap: 12 }}>
           <div>
@@ -681,7 +682,13 @@ function CampaignComparisonView({
               <Icon name="download" size={14} />
               CSV
             </button>
-            <button type="button" className="btn sm ghost" onClick={onExportPdf}>
+            <button
+              type="button"
+              className="btn sm ghost"
+              data-tour="tests-compare-export-pdf"
+              data-tour-id="tests-compare-export-pdf"
+              onClick={onExportPdf}
+            >
               <Icon name="file" size={14} />
               PDF A4
             </button>
@@ -1074,12 +1081,14 @@ function TestEntryForm({ campaignId, campaignDate }: { campaignId: string; campa
       </div>
 
       <div className="form-grid cols-3">
-        <div className="card-elev stack" style={{ gap: 8 }} data-tour="tests-entry-bronco">
+        <div className="card-elev stack" style={{ gap: 8 }} data-tour="tests-entry-bronco" data-tour-id="tests-entry-bronco">
           <strong>1. Bronco 1 200 m</strong>
           <div className="field">
             <label htmlFor="te-bronco">Temps (format m:ss)</label>
             <input
               id="te-bronco"
+              data-tour="tests-bronco-input"
+              data-tour-id="tests-bronco-input"
               className="input num bronco-input"
               placeholder="ex. 5:12"
               inputMode="text"

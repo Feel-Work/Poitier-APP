@@ -118,9 +118,9 @@ export function RpePage() {
           value={rpeSubTab}
           onChange={setRpeSubTab}
           options={[
-            { value: 'donnees', label: 'Données RPE', count: trackedCount },
-            { value: 'saisie', label: 'Saisie RPE' },
-            { value: 'wellness', label: 'Wellness' }
+            { value: 'donnees', label: 'Données RPE', count: trackedCount, dataTour: 'rpe-tab-donnees' },
+            { value: 'saisie', label: 'Saisie RPE', dataTour: 'rpe-tab-saisie' },
+            { value: 'wellness', label: 'Wellness', dataTour: 'rpe-tab-wellness' }
           ]}
         />
       </div>
@@ -215,7 +215,7 @@ export function SeancesPage() {
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <div className="stack" style={{ gap: 20 }} data-tour="seances-overview">
+      <div className="stack" style={{ gap: 20 }} data-tour="seances-overview" data-tour-id="seances-overview">
         <div className="page-header">
           <div>
             <p className="eyebrow">Planification terrain · Saison 2026-2027</p>
@@ -227,6 +227,8 @@ export function SeancesPage() {
           <button
             type="button"
             className="btn sm primary"
+            data-tour="seances-new-btn"
+            data-tour-id="seances-new-btn"
             onClick={() => openQuickCreate('seances')}
           >
             <Icon name="plus" size={14} />
@@ -902,9 +904,9 @@ function RpeCollectifOverview({
       </section>
 
       {/* Bloc Analyse : 6 KPI cliquables + Graphique de charge multi-courbes */}
-      <div className="stack" style={{ gap: 18 }} data-tour="rpe-analysis-zone">
+      <div className="stack" style={{ gap: 18 }} data-tour="rpe-analysis-zone" data-tour-id="rpe-analysis-zone">
       {/* Les 6 rectangles KPI cliquables */}
-      <section className="sec" data-tour="rpe-kpi-grid">
+      <section className="sec" data-tour="rpe-kpi-grid" data-tour-id="rpe-kpi-grid">
         <KpiGrid className="kpi-6" items={kpiTiles} />
         {countZone('danger') > 0 && (
           <div
@@ -925,7 +927,7 @@ function RpeCollectifOverview({
       </section>
 
       {/* Graphique de charge modifiable avec 3 onglets Équipe · Poste · Joueur */}
-      <section className="card" style={{ gap: 14 }} data-tour="rpe-chart-card">
+      <section className="card" style={{ gap: 14 }} data-tour="rpe-chart-card" data-tour-id="rpe-chart-card">
         <div className="row-between" style={{ gap: 10 }}>
           <div>
             <h2 className="sec-title">Graphique de charge</h2>
@@ -934,7 +936,7 @@ function RpeCollectifOverview({
             </div>
           </div>
 
-          <div data-tour="rpe-wellness-analysis">
+          <div data-tour="rpe-wellness-analysis" data-tour-id="rpe-wellness-analysis">
             <Seg
               ariaLabel="Portée du graphique de charge"
               value={chartLevel}
@@ -1005,7 +1007,7 @@ function RpeCollectifOverview({
       </div>
 
       {/* Heatmap ACWR 14j & Tableau de risque regroupés pour le suivi collectif */}
-      <div className="stack" style={{ gap: 16 }} data-tour="rpe-heatmap-risk">
+      <div className="stack" style={{ gap: 16 }} data-tour="rpe-heatmap-risk" data-tour-id="rpe-heatmap-risk">
       {/* Heatmap ACWR — 14 derniers jours */}
       {visibleSnaps.length > 0 && (
         <Fold
@@ -1089,7 +1091,7 @@ function RpeCollectifOverview({
       )}
 
       {/* Tableau de risque complet + Export CSV */}
-      <div data-tour="rpe-risk-table">
+      <div data-tour="rpe-risk-table" data-tour-id="rpe-risk-table">
         <Fold
           title="Tableau de risque"
           count={visibleSnaps.length}
@@ -1711,7 +1713,7 @@ function SrpeEntryForm({
 
   return (
     <div className="stack" style={{ gap: 18 }}>
-      <section className="card" data-tour="rpe-saisie-zone">
+      <section className="card" data-tour="rpe-saisie-zone" data-tour-id="rpe-saisie-zone">
         <div className="row-between">
           <div>
             <h3 className="card-title">Saisie RPE &amp; Durée · Charge de séance</h3>
@@ -1848,6 +1850,7 @@ function SrpeEntryForm({
               type="button"
               className="btn primary"
               data-tour="rpe-wellness-submit"
+              data-tour-id="rpe-wellness-submit"
               disabled={!effectiveJoueurId}
               onClick={() => {
                 recordSrpe({ joueurId: effectiveJoueurId, date, typeSeance, rpe, dureeMin, note })

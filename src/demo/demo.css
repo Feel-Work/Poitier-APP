@@ -144,7 +144,7 @@
 }
 
 .demo-mascot-float {
-  animation: mascotStageFloat 3.2s ease-in-out infinite;
+  animation: mascotStageFloat 3.4s ease-in-out infinite;
   will-change: transform;
 }
 
@@ -156,8 +156,8 @@
   height: 100%;
   transform: translateY(var(--mascot-offset-y, 0px)) rotate(var(--mascot-rot, 0deg))
     scale(var(--mascot-scale, 1));
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  animation: mascotPosePop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: mascotPosePop 300ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .demo-mascot-canvas,
@@ -168,7 +168,7 @@
 
 .demo-mascot-stage .demo-mascot-canvas,
 .demo-mascot-stage .demo-mascot-img {
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.42));
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.46));
 }
 
 .demo-mascot-fallback {
@@ -188,18 +188,18 @@
 @keyframes mascotStageFloat {
   0%,
   100% {
-    transform: translateY(0px);
+    transform: translateY(0px) rotate(-0.8deg);
   }
   50% {
-    transform: translateY(-5px);
+    transform: translateY(-6px) rotate(0.9deg);
   }
 }
 
 @keyframes mascotPosePop {
   from {
-    opacity: 0.72;
-    transform: translateY(calc(var(--mascot-offset-y, 0px) + 6px))
-      rotate(var(--mascot-rot, 0deg)) scale(calc(var(--mascot-scale, 1) * 0.94));
+    opacity: 0.65;
+    transform: translateY(calc(var(--mascot-offset-y, 0px) + 10px))
+      rotate(calc(var(--mascot-rot, 0deg) - 2.5deg)) scale(calc(var(--mascot-scale, 1) * 0.91));
   }
   to {
     opacity: 1;

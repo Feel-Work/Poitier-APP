@@ -196,7 +196,7 @@ export default function Dashboard({ meteo }: { meteo: MeteoPoitiers }) {
       </section>
 
       {/* Grille 2 colonnes ergonomique */}
-      <div className="d-grid" data-tour="dashboard-pilotage">
+      <div className="d-grid" data-tour="dashboard-pilotage" data-tour-id="dashboard-pilotage">
         {/* Colonne gauche : Prochain match + Disponibilité Hero + Alertes actives conditionnelles */}
         <div className="d-col">
           {/* Carte Prochain match (vraie date pour F3, sinon bilan réel + mention FFR / Oval-e) */}

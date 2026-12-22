@@ -619,8 +619,8 @@ function LineupBuilder({
   )
 
   return (
-    <div className="stack" style={{ gap: 18 }} data-tour="matches-lineup-workspace">
-      <section className="card" data-tour="matches-lineup-card">
+    <div className="stack" style={{ gap: 18 }} data-tour="matches-lineup-workspace" data-tour-id="matches-lineup-workspace">
+      <section className="card" data-tour="matches-lineup-card" data-tour-id="matches-lineup-card">
         <div className="row-between">
           <div className="chip-group">
             {EQUIPES_SEED.map(eq => (
@@ -641,6 +641,8 @@ function LineupBuilder({
             <button
               type="button"
               className="btn sm ghost"
+              data-tour="matches-export-pdf"
+              data-tour-id="matches-export-pdf"
               onClick={() => exportLineupPdf(draft, players, injuries, concussions)}
             >
               <Icon name="file" size={14} />

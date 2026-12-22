@@ -317,6 +317,7 @@ export default function AddPlayerModal({
                 type="button"
                 className="btn accent"
                 data-tour="add-player-submit"
+                data-tour-id="add-player-submit"
                 disabled={!prenom.trim() || !nom.trim()}
                 onClick={handleManualSubmit}
               >

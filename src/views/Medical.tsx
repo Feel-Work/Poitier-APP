@@ -130,8 +130,8 @@ export default function Medical() {
 
   return (
     <div className="stack" style={{ gap: 20 }}>
-      <div className="stack" style={{ gap: 20 }} data-tour="medical-workspace">
-      <div className="page-header" data-tour="medical-header">
+      <div className="stack" style={{ gap: 20 }} data-tour="medical-workspace" data-tour-id="medical-workspace">
+      <div className="page-header" data-tour="medical-header" data-tour-id="medical-header">
         <div>
           <p className="eyebrow">Pôle Médical & Discipline · {PROTOCOLE_CARTON_BLEU.referentMedical}</p>
           <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
@@ -147,6 +147,8 @@ export default function Medical() {
           <button
             type="button"
             className="btn sm"
+            data-tour="medical-cb-btn"
+            data-tour-id="medical-cb-btn"
             style={{ background: 'var(--blue)', color: '#FFFFFF' }}
             onClick={() => setOpenModal('cb')}
           >
@@ -181,7 +183,7 @@ export default function Medical() {
           onChange={setMedicalSubTab}
           options={[
             { value: 'injuries', label: 'Blessés & Réathlé', count: activeInjuries.length },
-            { value: 'cartons', label: 'Cartons (Bleu · Jaune · Rouge)', count: totalCartonsBadge }
+            { value: 'cartons', label: 'Cartons (Bleu · Jaune · Rouge)', count: totalCartonsBadge, dataTour: 'medical-cartons-tab' }
           ]}
         />
         <span className="small muted num">

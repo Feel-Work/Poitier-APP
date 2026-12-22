@@ -88,7 +88,16 @@ export default function App() {
     async (stepId: string) => {
       if (!isDemoMode) return
       await runTourTransition(async () => {
+        const prevTab = getAppStateSnapshot().tab
         const isMobile = typeof window !== 'undefined' && window.innerWidth < 960
+        const ensureTab = (nextTab: typeof prevTab) => {
+          if (getAppStateSnapshot().tab !== nextTab) {
+            setTab(nextTab)
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'auto' })
+            }
+          }
+        }
         const resetOverlays = () => {
           setSquadAddModal(null)
           openPlayerSheet(null)
@@ -101,7 +110,7 @@ export default function App() {
           openPlayerSheet(null)
           setClubInfoOpen(false)
           setTeamScope('all')
-          setTab(stayTab)
+          ensureTab(stayTab)
           if (isMobile) {
             setSidebarCreateOpen(false)
             openQuickCreate('menu')
@@ -112,22 +121,48 @@ export default function App() {
         }
 
         switch (stepId) {
-          case 'create-recruit': {
+          case 'nav-to-squad': {
+            resetOverlays()
+            setTeamScope('all')
+            ensureTab('dashboard')
+            await nextFrame()
+            return
+          }
+          case 'squad-open-add': {
+            resetOverlays()
+            setTeamScope('all')
+            setSquadStatutFilter('all')
+            ensureTab('squad')
+            await nextFrame()
+            return
+          }
+          case 'squad-create-recruit': {
+            const snap = getAppStateSnapshot()
             openPlayerSheet(null)
             openQuickCreate(null)
             setSidebarCreateOpen(false)
             setClubInfoOpen(false)
             setTeamScope('all')
             setSquadStatutFilter('all')
-            setTab('squad')
-            setSquadAddModal('manual', getDemoRecruitPrefill(demoClubSlug))
+            ensureTab('squad')
+            if (snap.squadAddModal !== 'manual') {
+              setSquadAddModal('manual', getDemoRecruitPrefill(demoClubSlug))
+            }
+            await nextFrame()
+            return
+          }
+          case 'nav-to-dashboard': {
+            resetOverlays()
+            setTeamScope('all')
+            ensureTab('squad')
             await nextFrame()
             return
           }
           case 'dashboard-pilotage': {
             resetOverlays()
             setTeamScope('all')
-            setTab('dashboard')
+            ensureTab('dashboard')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
@@ -140,6 +175,7 @@ export default function App() {
             resetOverlays()
             setTeamScope('all')
             goToMedical('injuries')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
@@ -152,6 +188,7 @@ export default function App() {
             resetOverlays()
             setTeamScope('all')
             goToRpe('saisie')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
@@ -181,7 +218,8 @@ export default function App() {
           case 'seances-planning': {
             resetOverlays()
             setTeamScope('all')
-            setTab('seances')
+            ensureTab('seances')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
@@ -194,7 +232,8 @@ export default function App() {
             resetOverlays()
             setTeamScope('all')
             setTestsSubTab('entry')
-            setTab('tests')
+            ensureTab('tests')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
@@ -202,14 +241,15 @@ export default function App() {
             resetOverlays()
             setTeamScope('all')
             setTestsSubTab('compare')
-            setTab('tests')
+            ensureTab('tests')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
           case 'nav-to-matches': {
             resetOverlays()
             setTeamScope('all')
-            setTab('tests')
+            ensureTab('tests')
             await nextFrame()
             return
           }
@@ -217,21 +257,23 @@ export default function App() {
             resetOverlays()
             setTeamScope('all')
             setMatchesSubTab('lineup')
-            setTab('matches')
+            ensureTab('matches')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
           case 'nav-to-chat': {
             resetOverlays()
             setTeamScope('all')
-            setTab('matches')
+            ensureTab('matches')
             await nextFrame()
             return
           }
           case 'chat-hub': {
             resetOverlays()
             setTeamScope('all')
-            setTab('chat')
+            ensureTab('chat')
+            if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
             await nextFrame()
             return
           }
@@ -305,6 +347,17 @@ export default function App() {
   }
 
   const handleNavTabClick = (tabId: (typeof NAV_TABS)[number]['id']) => {
+    if (tabId === 'dashboard') {
+      setTab('dashboard')
+      emitTourAction('nav_dashboard_clicked')
+      return
+    }
+    if (tabId === 'squad') {
+      setSquadStatutFilter('all')
+      setTab('squad')
+      emitTourAction('nav_squad_clicked')
+      return
+    }
     if (tabId === 'matches') {
       if (navTarget === 'matches') setMatchesSubTab('lineup')
       setTab('matches')
@@ -421,6 +474,7 @@ export default function App() {
                       type="button"
                       className={`side-sub-btn${isTarget ? ' demo-tour-nav-target' : ''}`}
                       data-tour={`nav-${opt.id}`}
+                      data-tour-id={`nav-${opt.id}`}
                       data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
                       aria-current={s.tab === opt.tab ? 'page' : undefined}
                       onClick={() => handleCreateOptionClick(opt)}
@@ -446,6 +500,7 @@ export default function App() {
                 type="button"
                 className={`side-tab${isTarget ? ' demo-tour-nav-target' : ''}`}
                 data-tour={`nav-${item.id}`}
+                data-tour-id={`nav-${item.id}`}
                 data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
                 title={mini ? item.label : undefined}
                 aria-current={s.tab === item.id ? 'page' : undefined}
@@ -606,6 +661,7 @@ export default function App() {
               type="button"
               className={`bottom-tab${isTarget ? ' demo-tour-nav-target' : ''}`}
               data-tour={`nav-${item.id}`}
+              data-tour-id={`nav-${item.id}`}
               data-tour-locked={isLocked ? 'Cliquez sur l’onglet mis en avant' : undefined}
               aria-current={s.tab === item.id ? 'page' : undefined}
               onClick={() => handleNavTabClick(item.id)}

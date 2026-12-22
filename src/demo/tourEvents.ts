@@ -1,6 +1,9 @@
 import { isDemoMode } from './demoConfig';
 
 export type TourActionName =
+  | 'nav_dashboard_clicked'
+  | 'nav_squad_clicked'
+  | 'squad_add_player_clicked'
   | 'player_created'
   | 'dispo_filter_clicked'
   | 'player_sheet_opened'
@@ -22,6 +25,9 @@ export type TourActionName =
   | 'quick_create_opened';
 
 const VALID_ACTIONS = new Set<string>([
+  'nav_dashboard_clicked',
+  'nav_squad_clicked',
+  'squad_add_player_clicked',
   'player_created',
   'dispo_filter_clicked',
   'player_sheet_opened',
@@ -114,16 +120,32 @@ export function findRenderedElement(selector: string): Element | null {
   return null;
 }
 
+/** Résout un sélecteur unique ou une liste de sélecteurs vers le premier élément rendu disponible. */
+export function findPrimaryRenderedElement(
+  selector: string | readonly string[] | null,
+): Element | null {
+  if (!selector) return null;
+  if (typeof selector === 'string') return findRenderedElement(selector);
+  for (const s of selector) {
+    const found = findRenderedElement(s);
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
  * Attend qu'un élément rendu correspondant à `selector` apparaisse dans le DOM
  * (MutationObserver + court polling de secours pour les changements CSS/animations).
  */
-export function waitForElement(selector: string, timeoutMs = 4000): Promise<Element | null> {
+export function waitForElement(
+  selector: string | readonly string[],
+  timeoutMs = 4000,
+): Promise<Element | null> {
   if (!isDemoMode || typeof document === 'undefined' || typeof window === 'undefined') {
     return Promise.resolve(null);
   }
 
-  const immediate = findRenderedElement(selector);
+  const immediate = findPrimaryRenderedElement(selector);
   if (immediate) return Promise.resolve(immediate);
 
   const root = document.body ?? document.documentElement;
@@ -144,7 +166,7 @@ export function waitForElement(selector: string, timeoutMs = 4000): Promise<Elem
     };
 
     const check = (): void => {
-      const found = findRenderedElement(selector);
+      const found = findPrimaryRenderedElement(selector);
       if (found) finish(found);
     };
 
@@ -156,13 +178,13 @@ export function waitForElement(selector: string, timeoutMs = 4000): Promise<Elem
         childList: true,
         subtree: true,
         attributes: true,
-        attributeFilter: ['data-tour', 'hidden', 'style', 'class', 'open'],
+        attributeFilter: ['data-tour', 'data-tour-id', 'hidden', 'style', 'class', 'open'],
       });
     }
 
-    const pollId = window.setInterval(check, 50);
+    const pollId = window.setInterval(check, 40);
     const timerId = window.setTimeout(() => {
-      finish(findRenderedElement(selector));
+      finish(findPrimaryRenderedElement(selector));
     }, timeoutMs);
   });
 }
